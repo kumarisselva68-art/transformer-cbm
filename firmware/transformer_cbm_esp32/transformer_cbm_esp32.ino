@@ -89,7 +89,7 @@ bool apModeActive = false;
 // Cloudflare Worker Production Telemetry Ingestion Endpoint
 const char* CLOUD_API_URL = "https://transformer-cbm.kumarisselva68.workers.dev/api/telemetry";
 const char* DEVICE_KEY    = "cbm_esp32_sec_key_2026";
-const char* DEVICE_ID     = "TMS-ESP32 Rev 3.0";
+const char* DEVICE_ID     = "TRANSFORMER_01";
 
 // =============================================================================
 // 3. HARDWARE CONSTANTS & SAFETY BOUNDS
@@ -452,6 +452,7 @@ void handleWifiSaveApi() {
   server.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"Credentials saved. Connecting...\"}");
 
   // Trigger background reconnect
+  WiFi.mode(WIFI_AP_STA);
   WiFi.disconnect();
   WiFi.begin(cfg_ssid.c_str(), cfg_pass.c_str());
 }
@@ -743,17 +744,23 @@ void sampleElectricalTelemetry() {
 // =============================================================================
 void syncWithCloudflareEdge() {
   if (WiFi.status() != WL_CONNECTED) {
+    static unsigned long lastWifiMsg = 0;
+    if (millis() - lastWifiMsg > 15000) {
+      lastWifiMsg = millis();
+      Serial.println(F("[CLOUD] Wi-Fi not connected. Cloud telemetry sync paused."));
+    }
     return;
   }
 
   WiFiClientSecure client;
   client.setInsecure(); // Cloudflare Edge HTTPS validation
+  client.setTimeout(8);
 
   HTTPClient http;
   http.begin(client, CLOUD_API_URL);
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Key", DEVICE_KEY);
-  http.setTimeout(3000);
+  http.setTimeout(8000);
 
   // Format Cloud JSON Payload
 #if ARDUINOJSON_VERSION_MAJOR >= 7
@@ -782,6 +789,8 @@ void syncWithCloudflareEdge() {
   int httpCode = http.POST(jsonPayload);
 
   if (httpCode == HTTP_CODE_OK) {
+    Serial.printf("[CLOUD] Telemetry sync OK (HTTP 200) | Device=%s | Core=%.1f C | 12V=%.2f V\n",
+                  DEVICE_ID, telemetry.t_core, telemetry.v_12v);
     String response = http.getString();
 #if ARDUINOJSON_VERSION_MAJOR >= 7
     JsonDocument respDoc;
@@ -827,7 +836,7 @@ void syncWithCloudflareEdge() {
       }
     }
   } else {
-    Serial.printf("[CLOUD] HTTP POST failed with code %d\n", httpCode);
+    Serial.printf("[CLOUD] HTTP POST failed with code %d (%s)\n", httpCode, http.errorToString(httpCode).c_str());
   }
 
   http.end();

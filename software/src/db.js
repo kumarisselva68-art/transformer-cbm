@@ -36,30 +36,56 @@ export const DB = {
    * Get latest state of a monitored transformer
    */
   async getLatestTelemetry(db, deviceId = 'TRANSFORMER_01') {
+    if (deviceId && deviceId !== 'ALL') {
+      const match = await db.prepare(`
+        SELECT * FROM telemetry 
+        WHERE device_id = ? 
+        ORDER BY id DESC 
+        LIMIT 1
+      `).bind(deviceId).first();
+      if (match) return match;
+    }
+    // Fallback: return newest telemetry frame regardless of device identifier
     return await db.prepare(`
       SELECT * FROM telemetry 
-      WHERE device_id = ? 
       ORDER BY id DESC 
       LIMIT 1
-    `).bind(deviceId).first();
+    `).first();
   },
 
   /**
    * Get historical telemetry frames for live charts (default last 100 points)
    */
   async getHistory(db, deviceId = 'TRANSFORMER_01', limit = 100) {
-    const results = await db.prepare(`
+    if (deviceId && deviceId !== 'ALL') {
+      const results = await db.prepare(`
+        SELECT * FROM (
+          SELECT id, device_id, t_core, t_inlet, t_predicted, rate_of_rise,
+                 v_12v, i_12v, v_5v, i_5v, v_3v3, i_3v3, pson_active, fault_code, created_at
+          FROM telemetry
+          WHERE device_id = ?
+          ORDER BY id DESC
+          LIMIT ?
+        ) ORDER BY id ASC
+      `).bind(deviceId, limit).all();
+
+      if (results && results.results && results.results.length > 0) {
+        return results.results;
+      }
+    }
+
+    // Fallback: return newest history across any registered devices
+    const fallback = await db.prepare(`
       SELECT * FROM (
         SELECT id, device_id, t_core, t_inlet, t_predicted, rate_of_rise,
                v_12v, i_12v, v_5v, i_5v, v_3v3, i_3v3, pson_active, fault_code, created_at
         FROM telemetry
-        WHERE device_id = ?
         ORDER BY id DESC
         LIMIT ?
       ) ORDER BY id ASC
-    `).bind(deviceId, limit).all();
+    `).bind(limit).all();
 
-    return results.results || [];
+    return fallback.results || [];
   },
 
   /**
