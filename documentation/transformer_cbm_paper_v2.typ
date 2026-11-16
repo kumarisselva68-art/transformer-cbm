@@ -11,20 +11,29 @@
       #grid(
         columns: (1fr, auto),
         align: (left, right),
-        [#text(size: 7.2pt, font: "Times New Roman", fill: rgb("475569"), style: "italic")[PREPRINT: SUBMITTED FOR PEER REVIEW — IEEE TRANSACTIONS FORMAT]],
-        [#text(size: 7.2pt, font: "Times New Roman", fill: rgb("475569"))[SYSTEMS & INSTRUMENTATION]]
+        [#text(size: 7.0pt, font: "Times New Roman", fill: rgb("64748b"), style: "italic")[PREPRINT: SUBMITTED FOR PEER REVIEW — IEEE TRANSACTIONS FORMAT]],
+        [#text(size: 7.0pt, font: "Times New Roman", fill: rgb("64748b"))[MARCH 2026]]
       )
-      #v(0.8pt)
-      #line(length: 100%, stroke: 0.5pt + rgb("000000"))
+      #v(1.5pt)
+      #line(length: 100%, stroke: 0.4pt + rgb("000000"))
+    ] else if calc.even(p) [
+      #grid(
+        columns: (auto, 1fr),
+        align: (left, right),
+        [#text(size: 7.0pt, font: "Times New Roman", fill: rgb("64748b"))[#counter(page).display("1")]],
+        [#text(size: 7.0pt, font: "Times New Roman", fill: rgb("64748b"), style: "italic")[IEEE TRANSACTIONS ON INSTRUMENTATION AND MEASUREMENT (PREPRINT)]]
+      )
+      #v(1.5pt)
+      #line(length: 100%, stroke: 0.35pt + rgb("cbd5e1"))
     ] else [
       #grid(
         columns: (1fr, auto),
         align: (left, right),
-        [#text(size: 7.2pt, font: "Times New Roman", fill: rgb("475569"))[PREDICTIVE ADAPTIVE THERMAL MANAGEMENT & EDGE CBM FOR POWER CONVERSION MAGNETICS]],
-        [#text(size: 7.2pt, font: "Times New Roman", fill: rgb("475569"))[#counter(page).display("1")]]
+        [#text(size: 7.0pt, font: "Times New Roman", fill: rgb("64748b"), style: "italic")[PREDICTIVE ADAPTIVE THERMAL MANAGEMENT FOR POWER MAGNETICS]],
+        [#text(size: 7.0pt, font: "Times New Roman", fill: rgb("64748b"))[#counter(page).display("1")]]
       )
-      #v(0.8pt)
-      #line(length: 100%, stroke: 0.4pt + rgb("94a3b8"))
+      #v(1.5pt)
+      #line(length: 100%, stroke: 0.35pt + rgb("cbd5e1"))
     ]
   },
   footer: context {
@@ -32,8 +41,8 @@
     grid(
       columns: (1fr, auto),
       align: (left, right),
-      [#text(size: 7.2pt, font: "Times New Roman", fill: rgb("64748b"))[Transformer Condition Monitoring & Predictive Adaptive Thermal Management System (Version 2.0)]],
-      [#text(size: 7.2pt, font: "Times New Roman", fill: rgb("64748b"))[Page #counter(page).display("1 of 1", both: true)]]
+      [#text(size: 7.0pt, font: "Times New Roman", fill: rgb("64748b"))[Transformer Condition Monitoring & Predictive Adaptive Thermal Management System]],
+      [#text(size: 7.0pt, font: "Times New Roman", fill: rgb("64748b"))[Page #counter(page).display("1 of 1", both: true)]]
     )
   }
 )
@@ -42,29 +51,30 @@
   font: "Times New Roman",
   size: 8.65pt,
   fill: rgb("000000"),
-  spacing: 106%,
+  spacing: 100%,
   lang: "en"
 )
 
 #set par(
   justify: true,
-  leading: 0.46em,
+  leading: 0.52em,
   first-line-indent: 1.15em
 )
 
 #show math.equation: set text(font: "Cambria Math")
+#show math.equation.where(block: true): set block(above: 6.5pt, below: 6.5pt)
 
-#show heading.where(level: 1): it => block(below: 3.5pt, above: 7.0pt)[
+#show heading.where(level: 1): it => block(below: 5.0pt, above: 10.0pt)[
   #align(center)[
     #text(size: 8.8pt, weight: "bold", font: "Times New Roman")[#smallcaps(it.body)]
   ]
 ]
 
-#show heading.where(level: 2): it => block(below: 2.5pt, above: 5.0pt)[
+#show heading.where(level: 2): it => block(below: 3.8pt, above: 7.5pt)[
   #text(size: 8.5pt, weight: "bold", style: "italic", font: "Times New Roman")[#it.body]
 ]
 
-#show heading.where(level: 3): it => block(below: 1.8pt, above: 3.5pt)[
+#show heading.where(level: 3): it => block(below: 2.8pt, above: 5.5pt)[
   #text(size: 8.2pt, style: "italic", font: "Times New Roman")[#it.body]
 ]
 
@@ -102,18 +112,18 @@
 // =============================================================================
 
 #align(center)[
-  #v(1pt)
-  #text(size: 15.0pt, weight: "bold", font: "Times New Roman")[Predictive Adaptive Thermal Management and Edge Condition-Based Maintenance for Power Conversion Magnetics]
-  #v(3.5pt)
-  #text(size: 9.2pt, font: "Times New Roman")[
+  #v(2pt)
+  #text(size: 14.5pt, weight: "bold", font: "Times New Roman")[Predictive Adaptive Thermal Management and Edge Condition-Based Maintenance for Power Conversion Magnetics]
+  #v(5pt)
+  #text(size: 9.0pt, font: "Times New Roman")[
     *Systems & Instrumentation Engineering Research Group*
-    #v(1.5pt)
-    #text(size: 8.2pt, style: "italic", fill: rgb("334155"))[
+    #v(2pt)
+    #text(size: 8.0pt, style: "italic", fill: rgb("334155"))[
       Laboratory for Advanced Power Electronics, Embedded Instrumentation & Condition-Based Maintenance\
       Experimental Prototype Hardware Validation & Technical Investigation
     ]
   ]
-  #v(5pt)
+  #v(7pt)
 ]
 
 // =============================================================================
@@ -127,7 +137,7 @@
 )[
   #text(weight: "bold", style: "italic")[Abstract]---#text(weight: "bold")[Thermal overstress in magnetic power conversion stages accelerates solid dielectric degradation according to Arrhenius kinetics, yet conventional thermal protection relies on reactive bimetallic thermostats or static setpoints that suffer from severe thermal transport latency. This paper introduces an autonomous edge-computed condition-based maintenance (CBM) and predictive thermal control architecture deployed on an embedded dual-core ESP32 microcontroller. The instrumentation infrastructure couples dual 1-Wire digital temperature transducers (monitoring core surface and ambient intake air) with a multi-rail high-side $10 "m"Omega$ shunt telemetry bus supervising three DC power rails (12 V, 5 V, and 3.3 V). The embedded supervisor computes an exponential moving average low-pass filter, a rolling ordinary least-squares (OLS) linear trend extrapolator executed via closed-form uniform-grid arithmetic, secondary Joule-loss virtual hot-spot estimation, and instantaneous feedforward step-load current injection. Actuation is delivered through $25 "kHz"$ ultrasonic PWM fan modulation via a TB6612FNG H-bridge driver governed by an asymmetric slew-rate governor. A discrete hardware supervisor utilizes an active-low PS_ON\# interface to execute deterministic electrical cutoff within $4.2 "ms"$ upon validated overcurrent, temperature threshold breach, bus timeout, or convective stall states. Energized continuously from an uninterruptible +5VSB standby rail, the system retains full sensing, local 16#sym.times;2 LCD carousel diagnostics, and dual-tier IoT telemetry (LittleFS SoftAP WebSockets and Cloudflare D1 edge database with Brevo alerting) through main-bus shutdowns. Experimental step-load validation ($0 -> 1.42 "A"$, $17.1 "W"$) proves proactive cooling actuation within $1.0 "s"$, suppressing peak core temperature by $12.8 degree"C"$, eliminating thermal hunting cycles entirely, and reducing cumulative IEEE Std C57.91 Arrhenius insulation loss-of-life consumption by $78.3%$.]
 
-  #v(2.0pt)
+  #v(2.5pt)
   #text(weight: "bold", style: "italic")[Index Terms]---#text(style: "italic")[Condition-based maintenance (CBM), Edge computing, Embedded instrumentation, Hot-spot temperature, IEEE Std C57.91, Predictive thermal control, Supervisory protection, Thermal similitude.]
 ]
 
@@ -136,7 +146,7 @@
 #text(size: 13.0pt, weight: "bold")[T]#smallcaps[hermal degradation of solid winding insulation] represents the primary cause of catastrophic failure and premature retirement in power conversion magnetics and distribution transformers [1], [2]. Under cyclic and harmonic loading, internal heat dissipation within magnetic cores ($P_"core"$) and copper windings ($P_"copper"$) induces cumulative thermal stress that degrades cellulose and dielectric varnishes according to Arrhenius chemical rate kinetics [3], [4]. In standard industrial converter topologies and power distribution substations, thermal protection has historically relied upon reactive mechanical bimetallic thermostats or fixed static over-temperature thresholds [5], [6].
 
 These conventional mechanisms exhibit three fundamental deficiencies:
-First, thermal conduction across winding insulation, core laminations, and cooling media is governed by non-negligible thermal capacitance ($C_"th"$) and thermal resistance ($R_"th"$). Under the classical lumped-parameter thermal partialerential equation:
+First, thermal conduction across winding insulation, core laminations, and cooling media is governed by non-negligible thermal capacitance ($C_"th"$) and thermal resistance ($R_"th"$). Under the classical lumped-parameter thermal differential equation:
 $ C_"th" frac(d T(t), d t) = P_"loss"(t) - frac(T(t) - T_a (t), R_"th") $
 the physical temperature rise at the external sensor surface exhibits a delayed response characterized by the thermal time constant $tau = R_"th" C_"th"$. When severe step loads or transient harmonic overloads occur, internal copper hot-spot temperatures ($T_"HST"$) can spike dangerously above critical thermal degradation boundaries long before an external reactive sensor detects an elevated temperature [7].
 
@@ -251,12 +261,16 @@ $ D(k) = max(D_"target"(k), D(k - 1) - R_"decay" dot Delta t) $
 where maximum downward decay rate is parameterized at $R_"decay" = 1.2% / "s"$, while upward duty cycle acceleration is unconstrained ($R_"rise" = oo$).
 
 == E. Formal Supervisory Finite State Machine (FSM)
-Supervisory protection is executed every $50 "ms"$ by an interrupt-driven state machine $cal(M) = ( cal(S), cal(X), cal(Y), delta, lambda )$:
-$ cal(S) = {s_0: "STANDBY", s_1: "RUNNING", s_2: "COOL_ACT", s_3: "STALL_WARN", s_4: "ELEC_LOCK", s_5: "THERM_LOCK"} $
+Supervisory protection is executed every $50 "ms"$ by an interrupt-driven state machine $cal(M) = ( cal(S), cal(X), cal(Y), delta, lambda )$, where the supervisory state set is defined across two balanced lines:
+$ cal(S) = { & s_0: "STANDBY", thin s_1: "RUNNING", thin s_2: "COOL_ACT", \
+             & s_3: "STALL_WARN", thin s_4: "ELEC_LOCK", thin s_5: "THERM_LOCK" } $
 Input vector $cal(X) = [I_(12V), T_f, T_p, r, D_"fan", t_"dwell"]^T$ drives deterministic state transitions $delta$:
-- *Electrical Lockout Transition ($s_1, s_2, s_3 -> s_4$):* Triggered if $I_(12V) >= 3.15 "A"$ persistently for debounce window $tau_"OC" >= 250 "ms"$. Cutoff pulls GPIO32 LOW in $< 4.2 "ms"$, latches lockout, and dispatches critical fault telemetry.
-- *Thermal Lockout Transition ($s_1, s_2, s_3 -> s_5$):* Triggered if $T_f >= 75 degree"C"$ or $T_"HST,est" >= 85 degree"C"$ for $tau_"TH" >= 1.0 "s"$.
-- *Convective Stall Transition ($s_2 -> s_3$):* Triggered when $D_"fan" = 100%$ while temperature trend remains positive or flat ($r >= 0$) for dwell duration $t_"dwell" >= 120 "s"$. This alerts operators to clogged dust filters or mechanical rotor obstruction before emergency trip levels are reached.
+
+_1) Electrical Lockout Transition ($s_1, s_2, s_3 -> s_4$):_ Triggered if $I_(12V) >= 3.15 "A"$ persistently for debounce window $tau_"OC" >= 250 "ms"$. Cutoff pulls GPIO32 LOW in $< 4.2 "ms"$, latches lockout, and dispatches critical fault telemetry.
+
+_2) Thermal Lockout Transition ($s_1, s_2, s_3 -> s_5$):_ Triggered if $T_f >= 75 degree"C"$ or $T_"HST,est" >= 85 degree"C"$ for $tau_"TH" >= 1.0 "s"$.
+
+_3) Convective Stall Transition ($s_2 -> s_3$):_ Triggered when $D_"fan" = 100%$ while temperature trend remains positive or flat ($r >= 0$) for dwell duration $t_"dwell" >= 120 "s"$. This alerts operators to clogged dust filters or mechanical rotor obstruction before emergency trip levels are reached.
 
 = IV. Condition-Based Maintenance & Telemetry
 
@@ -296,8 +310,8 @@ $ L_E = sum_(k=1)^(M) F_"AA"(k) dot frac(Delta t, 3600) $
 Under steady baseline operation ($T_"HST" approx 50 degree"C"$), $F_"AA"$ is negligible ($approx 0.007$). However, under sustained thermal overstress ($T_"HST" = 85 degree"C"$), $F_"AA"$ surges to $0.18$, accelerating lifetime consumption by over 25-fold.
 
 == C. Dual-Tier IoT Telemetry & Composite Health Index
-System condition is synthesized into an explainable composite Health Index ($"HI" in [0, 100%]$):
-$ "HI" = 100 - "Pen"_"thermal" - "Pen"_"overcurrent" - "Pen"_"aging" - "Pen"_"residual" $
+System condition is synthesized into an explainable composite Health Index ($"HI" in [0, 100%]$) evaluated from four penalty components:
+$ "HI" = 100 - P_"th" - P_"OC" - P_"aging" - P_"res" $
 Telemetry is exposed across two redundant operational tiers:
 1. *Local Zero-Dependency Tier:* An internal LittleFS web server hosted directly on the ESP32 serves an interactive dashboard over a local Wi-Fi SoftAP, streaming JSON telemetry over WebSockets at $1.0 "s"$ intervals.
 2. *Cloud Telemetry Tier:* Telemetry frames upload every $3.0 "s"$ to Cloudflare Workers and a serverless D1 SQLite database, triggering instant transactional email alerts via Brevo REST API upon supervisory trip events.
@@ -353,7 +367,7 @@ To validate electrical protection, an intentional 3.52 A overload was injected i
 Measurement integrity is evaluated formally in accordance with ISO/IEC Guide 98-3 (GUM). For the synthesized virtual hot-spot temperature (9), the combined standard measurement uncertainty $u_c (T_"HST")$ is evaluated through the Taylor series expansion:
 $ u_c^2 (T_"HST") = c_T^2 u^2 (T_f) + c_R^2 u^2 (R_"th,int") + sum_(j) c_(I,j)^2 u^2 (I_j) $
 where the functional partial derivatives (sensitivity coefficients) are:
-$ c_T = frac(partial T_"HST", partial T_f) = 1.0, quad c_R = frac(partial T_"HST", partial R_"th,int") = P_"copper" $
+$ c_T = frac(partial T_"HST", partial T_f) = 1.0, quad c_R = P_"copper" $
 $ c_(I,j) = frac(partial T_"HST", partial I_j) = 2 R_"th,int" I_j R_j $
 Given the INA219 shunt tolerance ($plus.minus 1%$) and 12-bit ADC quantization, the standard uncertainty for current is $u(I) = plus.minus 0.018 "A"$. For digital temperature sensing, combining sensor calibration tolerance ($plus.minus 0.50 degree"C"$) with digital quantization ($0.0625 degree"C"$) yields $u(T_f) = plus.minus 0.289 degree"C"$. Propagating these components through (19) yields a combined standard uncertainty of $u_c (T_"HST") = plus.minus 0.62 degree"C"$ at nominal operating load ($17.1 "W"$), validating the statistical significance of the $12.8 degree"C"$ suppression margin.
 
@@ -379,7 +393,11 @@ FreeRTOS task profiling confirms that the closed-form OLS regression, EMA filter
 Extending this architecture to grid-scale oil-immersed transformers entails replacing resistive shunts with Rogowski coils or current transformers (CTs), calibrating $R_"th,int"$ via embedded fiber-optic probes during heat-run factory tests, and ingesting dissolved gas analysis (DGA) data into the CBM Health Index.
 
 == E. Parameter Sensitivity & Gradient Analysis
-To evaluate model stability under component parameter drift, sensitivity analysis was conducted on the secondary Joule-loss model (9) and Arrhenius kinetic rate (17). The normalized logarithmic sensitivity index $S_x^Y = frac(partial Y / Y, partial x / x)$ was computed for each dominant physical parameter. The thermal resistance parameter $R_"th,int"$ exhibits a sensitivity of $S_(R_"th,int")^(T_"HST") = +0.076$, indicating that a $10%$ deviation in thermal interface grease application introduces less than $0.76%$ variation in estimated hot-spot temperature. Conversely, the Arrhenius acceleration factor $F_"AA"$ displays an exponential sensitivity to temperature errors: $S_(T_"HST")^(F_"AA") = frac(15000 dot T_"HST", (T_"HST" + 273.15)^2) approx 10.4$ at $50 degree"C"$. This extreme sensitivity underscores why accurate, low-uncertainty temperature sensing ($u_c(T_"HST") = plus.minus 0.62 degree"C"$) is mandatory for condition-based maintenance accounting.
+To evaluate model stability under parameter drift, sensitivity analysis was conducted on the secondary Joule-loss model (9) and Arrhenius kinetic rate (17). The normalized logarithmic sensitivity index $S_x^Y = (partial Y / Y) / (partial x / x)$ was computed for each dominant physical parameter. The thermal resistance parameter $R_"th,int"$ exhibits a sensitivity of $S_(R_"th,int")^(T_"HST") = +0.076$, indicating that a $10%$ deviation in thermal interface grease application introduces less than $0.76%$ variation in estimated hot-spot temperature. 
+
+Conversely, the Arrhenius acceleration factor $F_"AA"$ displays an exponential sensitivity to hot-spot temperature errors:
+$ S_(T_"HST")^(F_"AA") = frac(15000 dot T_"HST", (T_"HST" + 273.15)^2) approx 10.4 quad ("at " 50 degree"C") $
+This high sensitivity confirms that low-uncertainty temperature sensing ($u_c(T_"HST") = plus.minus 0.62 degree"C"$) is mandatory for rigorous condition-based maintenance accounting.
 
 #colbreak()
 

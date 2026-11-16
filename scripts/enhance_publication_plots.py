@@ -154,10 +154,10 @@ def plot_thermal_transient_clean(out_paths):
     
     ax2.set_xlabel('Time Elapsed (seconds)', fontweight='bold')
     ax2.set_ylabel('Fan Duty (%)', fontweight='bold')
-    ax2.set_ylim(-5, 115)
+    ax2.set_ylim(-5, 125)
     ax2.set_xlim(0, 600)
     ax2.grid(True, linestyle=':', alpha=0.6, color='#cbd5e1')
-    ax2.legend(loc='upper right', frameon=True, framealpha=0.92, edgecolor='#cbd5e1', ncol=3)
+    ax2.legend(loc='upper right', frameon=True, framealpha=0.95, edgecolor='#cbd5e1', ncol=1, fontsize=8.0)
 
     plt.tight_layout()
     for p in out_paths:
