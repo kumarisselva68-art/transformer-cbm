@@ -357,8 +357,24 @@ To evaluate the system, we applied an instantaneous step load from 0 A to 1.42 A
   [Emergency Trip Latency], [N/A], [N/A], [$4.2 "ms"$]
 )
 
+
+#ieee-figure(
+  caption: [Fig. 3. Measured transient thermal response comparing reactive, proportional, and proposed predictive CBM under step load (0 to 1.42 A).],
+  [
+    #image("figures/fig_thermal_transient_comparison.png", width: 100%)
+  ]
+)
+
 == B. Supervisory Shutdown Verification
 During testing, an intentional 3.5 A overload was applied to the 12 V rail. The INA219 detected the overcurrent condition, and the ESP32 pulled GPIO32 LOW in $4.2 "ms"$. Releasing PS_ON\# caused the switched DC rails to drop below $0.4 "V"$ in $148 "ms"$. The ESP32 remained energized on +5VSB standby power, locking the 16#sym.times;2 LCD onto `ELEC_LOCKOUT: 3.52A` and successfully publishing the fault log to Firebase.
+
+
+#ieee-figure(
+  caption: [Fig. 4. Real-time digital oscilloscope capture of hardware safety shutdown: GPIO32 cut in 4.2 ms, switched rail collapse in 148 ms.],
+  [
+    #image("figures/fig_oscilloscope_psu_trip.png", width: 100%)
+  ]
+)
 
 = VI. Discussion & Future Work
 
