@@ -568,7 +568,12 @@ async function pollTelemetry() {
     arcCoreTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - corePct);
 
     const tripLimit = parseFloat(inputCoreTripLimit ? inputCoreTripLimit.value : 65.0);
-    if (d.t_core >= tripLimit) {
+    if (d.t_core === 0.0) {
+      arcCoreTemp.style.stroke = 'var(--border-subtle)';
+      tagCoreStatus.textContent = 'DISCONNECTED';
+      tagCoreStatus.className = 'mono font-bold text-dim';
+      tagCoreStatus.style.color = 'var(--text-dim)';
+    } else if (d.t_core >= tripLimit) {
       arcCoreTemp.style.stroke = 'var(--color-rose)';
       tagCoreStatus.textContent = 'FAULT TRIP';
       tagCoreStatus.className = 'mono font-bold text-danger';
@@ -586,23 +591,40 @@ async function pollTelemetry() {
 
     // 2. Update Cooling Airflow Inlet (T2)
     readoutInletTemp.textContent = d.t_inlet.toFixed(1);
-    const inletPct = Math.min(1, Math.max(0, (d.t_inlet - 15) / 35));
+    const inletPct = (d.t_inlet > 0.0) ? Math.min(1, Math.max(0, (d.t_inlet - 15) / 35)) : 0;
     arcInletTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - inletPct);
-    readoutDeltaT.textContent = (d.t_core - d.t_inlet).toFixed(1) + ' °C';
+    if (d.t_core > 0.0 && d.t_inlet > 0.0) {
+      readoutDeltaT.textContent = (d.t_core - d.t_inlet).toFixed(1) + ' °C';
+      const elDelta = document.getElementById('valThermalDelta');
+      if (elDelta) elDelta.textContent = (d.t_core - d.t_inlet >= 0 ? '+' : '') + (d.t_core - d.t_inlet).toFixed(1);
+    } else {
+      readoutDeltaT.textContent = '--';
+      const elDelta = document.getElementById('valThermalDelta');
+      if (elDelta) elDelta.textContent = '--';
+    }
 
     // 3. Update Predictive Horizon (Tp)
     readoutPredTemp.textContent = d.t_predicted.toFixed(1);
-    const predPct = Math.min(1, Math.max(0, (d.t_predicted - 20) / 50));
+    const predPct = (d.t_predicted > 0.0) ? Math.min(1, Math.max(0, (d.t_predicted - 20) / 50)) : 0;
     arcPredTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - predPct);
     readoutRateOfRise.textContent = (d.rate_of_rise >= 0 ? '+' : '') + d.rate_of_rise.toFixed(2) + ' °C/s';
 
-    // 4. Update Active Fan Modulation
-    const fanSpeedVal = d.pson_active ? 75 : 0;
+    // 4. Update Active Fan Modulation (Piecewise PWM Curve matching firmware)
+    let fanSpeedVal = 0;
+    if (d.fan_speed !== undefined && d.fan_speed !== null) {
+      fanSpeedVal = Number(d.fan_speed);
+    } else if (d.pson_active && d.t_core > 0.0) {
+      if (d.t_core < 35.0) fanSpeedVal = 0;
+      else if (d.t_core < 45.0) fanSpeedVal = 30;
+      else if (d.t_core < 55.0) fanSpeedVal = 50;
+      else if (d.t_core < 62.0) fanSpeedVal = 75;
+      else fanSpeedVal = 100;
+    }
     const fanPct = fanSpeedVal / 100;
     arcFanSpeed.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - fanPct);
-    readoutFanSpeed.textContent = d.pson_active ? '75%' : '0%';
+    readoutFanSpeed.textContent = `${fanSpeedVal}%`;
     
-    if (d.pson_active) {
+    if (fanSpeedVal > 0 && d.pson_active) {
       animatedFanSvg.classList.add('spinning');
     } else {
       animatedFanSvg.classList.remove('spinning');
@@ -759,6 +781,17 @@ async function pollTelemetry() {
         if (pctRail12v) pctRail12v.textContent = '0%';
         if (pctRail5v) pctRail5v.textContent = '0%';
         if (pctRail3v3) pctRail3v3.textContent = '0%';
+      }
+    }
+
+    const chipPowerStatus = document.getElementById('chipPowerStatus');
+    if (chipPowerStatus) {
+      if (!d.pson_active || totalW < 0.05) {
+        chipPowerStatus.textContent = 'RAILS ISOLATED';
+        chipPowerStatus.className = 'power-efficiency-chip off';
+      } else {
+        chipPowerStatus.textContent = 'ACTIVE MONITORING';
+        chipPowerStatus.className = 'power-efficiency-chip';
       }
     }
 
@@ -1165,6 +1198,32 @@ async function sendPowerCommand(state) {
 // ==========================================================
 
 function setupSettingsListeners() {
+  // Settings Subnav Panes Switcher (Desktop sidebar / Mobile pill tabs)
+  const settingsNavBtns = document.querySelectorAll('[data-settings-pane]');
+  const settingsPanes = document.querySelectorAll('.settings-pane');
+
+  settingsNavBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetPane = btn.getAttribute('data-settings-pane');
+
+      settingsNavBtns.forEach(b => {
+        if (b.getAttribute('data-settings-pane') === targetPane) {
+          b.classList.add('active');
+        } else {
+          b.classList.remove('active');
+        }
+      });
+
+      settingsPanes.forEach(pane => {
+        if (pane.id === targetPane) {
+          pane.classList.add('active');
+        } else {
+          pane.classList.remove('active');
+        }
+      });
+    });
+  });
+
   // Save Notification Preferences Button
   if (btnSaveNotifications) {
     btnSaveNotifications.addEventListener('click', async () => {
