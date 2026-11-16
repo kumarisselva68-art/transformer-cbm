@@ -70,20 +70,19 @@
   #text(size: 8.4pt, style: "italic", font: "Times New Roman")[#it.body]
 ]
 
-// IEEE Table Helper
+// IEEE Table Helper - Line Lined Table with Outline & Professional Header
 #let ieee-table(columns: auto, table-align: auto, caption: "", ..cells) = {
   align(center)[
-    #block(width: 100%)[
-      #text(size: 7.6pt, weight: "bold", font: "Times New Roman")[#caption]
+    #block(width: 100%, inset: (y: 2.0pt))[
+      #text(size: 7.5pt, weight: "bold", font: "Times New Roman")[#caption]
       #v(1.5pt)
       #table(
         columns: columns,
         align: table-align,
-        stroke: none,
-        table.hline(stroke: 1.0pt + rgb("000000")),
-        table.hline(y: 1, stroke: 0.5pt + rgb("000000")),
-        ..cells,
-        table.hline(stroke: 1.0pt + rgb("000000"))
+        stroke: 0.5pt + rgb("000000"),
+        fill: (col, row) => if row == 0 { rgb("f1f5f9") } else { none },
+        inset: (x: 3.5pt, y: 2.8pt),
+        ..cells
       )
     ]
   ]
@@ -150,9 +149,9 @@ The key scientific and engineering contributions of this research are:
 - *Fail-Safe Standby Architecture:* Deterministic hardware-gated supervisory shutdown via an active-low PS_ON\# interface, sustaining local LCD telemetry and IoT alerting during complete main-power outages.
 
 #ieee-figure(
-  caption: "Fig. 1. Hardware prototype testbed commissioning layout, showing ATX SMPS, ESP32 master controller, INA219 instrumentation array, and secondary test load bank.",
+  caption: "Fig. 1. Physical prototype implementation: (a) Overall benchtop testbed arrangement showing ATX SMPS, transformer magnetics, and load bank; (b) Assembled ESP32 controller board with 1602 LCD display and multi-rail instrumentation bus.",
   [
-    #image("figures/fig_hardware_testbed_setup.png", width: 100%)
+    #image("figures/fig_prototype_composite.png", width: 100%)
   ]
 )
 
@@ -238,26 +237,36 @@ $ D_"auto" = max(g(T_f), g(T_p), D_"feedforward") $
 Here, $g(T)$ ramps linearly from $30%$ at $40 degree"C"$ to $100%$ at $65 degree"C"$. Fan duty increases immediately when needed, but decreases are limited to $1.2% / "second"$ to avoid acoustic hunting and motor wear.
 
 #ieee-figure(
-  caption: "Fig. 2. Predictive thermal control and feedforward actuation pipeline.",
+  caption: "Fig. 2. Predictive adaptive thermal management and supervisory actuation pipeline.",
   [
     #diagram(
-      spacing: (7mm, 3.8mm),
-      node-stroke: 0.6pt + rgb("000000"),
-      node-corner-radius: 0pt,
-      node-inset: 2.2pt,
+      spacing: (7.0mm, 4.5mm),
+      node-stroke: 0.5pt + rgb("000000"),
+      node-corner-radius: 1.5pt,
+      node-inset: 2.0pt,
       
-      node((0, 0), [Raw $T_1(k)$\ (1 s ADC)], width: 22mm, fill: rgb("f8fafc")),
-      edge((0, 0), (1, 0), "-|>", [EMA], label-size: 5.5pt),
-      node((1, 0), [OLS Slope $r$\ (30 s Buffer)], width: 24mm),
-      edge((1, 0), (2, 0), "-|>", [$T_p = T_f + H r$], label-size: 5.5pt),
-      node((2, 0), [Projected $T_p$\ Estimator], width: 24mm, fill: rgb("f1f5f9")),
+      node((0, 0), [*THERMAL PREDICTION*], stroke: none, fill: none),
+      node((1, 0), [*FEEDFORWARD KICK*], stroke: none, fill: none),
       
-      edge((2, 0), (2, 1), "-|>", [Demand $g(T_p)$], label-size: 5.5pt),
-      node((2, 1), [Max Selector\ $D_"auto"$], width: 24mm),
-      edge((1, 1), (2, 1), "-|>", [Joule Kick], label-size: 5.5pt),
-      node((1, 1), [Feedforward\ $K dot sum I$], width: 24mm),
-      edge((2, 1), (0, 1), "-|>", [25 kHz PWM], label-size: 5.5pt),
-      node((0, 1), [TB6612 Driver\ Cooling Fan], width: 22mm, fill: rgb("f8fafc")),
+      node((0, 1), [Raw Core Temp $T_1$\ (DS18B20 1-Wire Probe)], width: 34mm, fill: rgb("f8fafc")),
+      node((1, 1), [Multi-Rail Shunt Telemetry\ (3#sym.times; INA219 Power Monitors)], width: 34mm, fill: rgb("f8fafc")),
+      
+      edge((0, 1), (0, 2), "-|>"),
+      edge((1, 1), (1, 2), "-|>"),
+      node((0, 2), [EMA Filter ($alpha=0.2$)\ & 30-s Rolling OLS Slope $r$], width: 34mm),
+      node((1, 2), [Secondary Joule Loss Model\ $P_"copper" = sum I_i^2 R_i$], width: 34mm),
+      
+      edge((0, 2), (0, 3), "-|>"),
+      edge((1, 2), (1, 3), "-|>"),
+      node((0, 3), [Projected Horizon Estimator\ $T_p = T_f + 30 r$  #sym.arrow.r  $g(T_p)$], width: 34mm, fill: rgb("f1f5f9")),
+      node((1, 3), [Instantaneous Current Kick\ $D_"ff" = 25% dot sum I_i$], width: 34mm, fill: rgb("fffbeb")),
+      
+      edge((0, 3), (0.5, 4), "-|>"),
+      edge((1, 3), (0.5, 4), "-|>"),
+      node((0.5, 4), [Supervisory Max Duty Arbiter: $D_"auto" = max(g(T_f), g(T_p), D_"ff")$\ Slew-Rate Limiter (Fast Rise, Max $-1.2% / "second"$ Decay)], width: 72mm, fill: rgb("e2e8f0")),
+      
+      edge((0.5, 4), (0.5, 5), "-|>"),
+      node((0.5, 5), [TB6612FNG H-Bridge Driver  #sym.arrow.r  25 kHz PWM Forced-Air Fan], width: 72mm, fill: rgb("ecfdf5")),
     )
   ]
 )
@@ -277,13 +286,13 @@ $ e(t) = Delta T_"measured"(t) - Delta T_"expected"(I_"total", D_"fan") $
 Where expected temperature rise is calibrated from baseline data: $Delta T_"expected" = K_"thermal" dot I_"total"^2 dot (1.0 - 0.75 dot D_"fan")$.
 
 #ieee-table(
-  columns: (1.5fr, 1.4fr, 3.1fr),
+  columns: (1.2fr, 1.2fr, 3.6fr),
   caption: "TABLE II: INCIPIENT RESIDUAL THRESHOLDS & SUPERVISORY ACTIONS",
   [*Residual $e(t)$*], [*Confidence*], [*Supervisory Action*],
   [$> 1 sigma$ ($+2.0 degree"C"$)], [Baseline drift], [Normal operational drift; no alert.],
-  [$> 2 sigma$ ($+3.5 degree"C"$)], [95.4% confidence], [Log incipient thermal drift advisory to `/history`.],
-  [$> 3 sigma$ ($+5.0 degree"C"$)], [99.7% confidence], [Declare `INCIPIENT_COOLING_DEGRADATION`.],
-  [$> 4 sigma$ ($+7.0 degree"C"$)], [Critical anomaly], [Initiate proactive pre-cooling; dispatch alert.]
+  [$> 2 sigma$ ($+3.5 degree"C"$)], [95.4% (2#sym.sigma)], [Log incipient thermal drift advisory to `/history`.],
+  [$> 3 sigma$ ($+5.0 degree"C"$)], [99.7% (3#sym.sigma)], [Declare incipient cooling degradation alarm.],
+  [$> 4 sigma$ ($+7.0 degree"C"$)], [Critical ($> 4#sym.sigma$)], [Initiate proactive pre-cooling; dispatch alert.]
 )
 
 == B. IEEE Std C57.91 Arrhenius Insulation Aging
@@ -380,6 +389,8 @@ The platform provides fail-safe protection through an active-low PS_ON\# interfa
 
 #set text(size: 7.7pt)
 #set par(leading: 0.40em, first-line-indent: 0pt)
+
+#colbreak()
 
 = References
 

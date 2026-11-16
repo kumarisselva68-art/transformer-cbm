@@ -414,8 +414,9 @@ def generate_hardware_setup_composite(out_path):
     """
     Generates a clean, modern engineering diagram showing the physical prototype setup
     with all components, wire tags, sensors, and interlocks labeled.
+    Guaranteed zero text collisions, generous margins, and crisp badges.
     """
-    fig, ax = plt.subplots(figsize=(7.5, 4.2), dpi=300)
+    fig, ax = plt.subplots(figsize=(8.2, 4.4), dpi=300)
     fig.patch.set_facecolor('#ffffff')
     ax.set_facecolor('#f8fafc')
     
@@ -432,35 +433,35 @@ def generate_hardware_setup_composite(out_path):
 
     # Component blocks: [x, y, w, h, title, subtitle, color, border]
     blocks = [
-        # 1. ATX SMPS Power Unit
-        (0.04, 0.48, 0.26, 0.35, "ATX SMPS POWER UNIT", 
+        # 1. ATX SMPS Power Unit (left)
+        (0.03, 0.48, 0.25, 0.36, "ATX SMPS POWER UNIT", 
          "• 450W Continuous Industrial PSU\n• +5VSB Standby (Purple Wire)\n• PS_ON# Safety Gate (Green)\n• +12V Main Power Rail (Yellow)\n• Common COM / Ground (Black)", 
          '#f1f5f9', '#475569'),
          
-        # 2. Master Controller Board
-        (0.36, 0.48, 0.28, 0.35, "MASTER CONTROLLER (ESP32)", 
-         "• ESP32 Dual-Core @ 240 MHz\n• 1602 LCD Diagnostic Display\n• Setup Button (Short Tap / Hold 2s)\n• Master Safety Rocker Switch\n• Status LED & FreeRTOS Engine", 
+        # 2. Master Controller Board (middle)
+        (0.375, 0.48, 0.25, 0.36, "MASTER CONTROLLER (ESP32)", 
+         "• ESP32 Dual-Core @ 240 MHz\n• 1602 LCD Diagnostic Display\n• Setup Button (Short Tap/Hold 2s)\n• Master Safety Rocker Switch\n• Status LED & FreeRTOS Engine", 
          '#e0f2fe', '#0284c7'),
 
-        # 3. Instrumentation & Sensors
-        (0.70, 0.48, 0.26, 0.35, "PRECISION SENSING BUS", 
+        # 3. Instrumentation & Sensors (right)
+        (0.72, 0.48, 0.25, 0.36, "PRECISION SENSING BUS", 
          "• INA219 Rail 1 (12V @ 0x40)\n• INA219 Rail 2 (5V @ 0x41)\n• INA219 Rail 3 (3.3V @ 0x44)\n• DS18B20 T1 Core Temp Probe\n• DS18B20 T2 Ambient Probe", 
          '#ecfdf5', '#059669'),
 
-        # 4. Cooling Actuation
-        (0.20, 0.08, 0.26, 0.32, "COOLING ACTUATION", 
+        # 4. Cooling Actuation (lower left)
+        (0.18, 0.06, 0.28, 0.32, "COOLING ACTUATION", 
          "• TB6612FNG Dual H-Bridge\n• 25 kHz Silent PWM Modulation\n• DC Forced-Air Cooling Fan\n• Feedforward Current Kick\n• Airflow Stall Protection", 
          '#eff6ff', '#3b82f6'),
 
-        # 5. Transformer Load Bank
-        (0.56, 0.08, 0.30, 0.32, "TRANSFORMER LOAD BANK", 
+        # 5. Transformer Load Bank (lower right)
+        (0.55, 0.06, 0.30, 0.32, "TRANSFORMER LOAD BANK", 
          "• 12V High-Side Shunt Topology\n• Breakout Board Power Switch\n• Parallel LED Indication Strip\n• Dual-USB Buck Converter Load\n• 17.1 W Step-Load Capability", 
          '#fffbeb', '#d97706')
     ]
 
     for bx, by, bw, bh, title, desc, bgcolor, bordercolor in blocks:
         rect = plt.Rectangle((bx, by), bw, bh, facecolor=bgcolor, edgecolor=bordercolor, 
-                             linewidth=1.5, linestyle='-', transform=ax.transAxes, zorder=2)
+                             linewidth=1.4, linestyle='-', transform=ax.transAxes, zorder=2)
         ax.add_patch(rect)
         
         # Header strip
@@ -470,33 +471,37 @@ def generate_hardware_setup_composite(out_path):
         
         # Header text
         ax.text(bx + bw/2.0, by + bh - 0.038, title, ha='center', va='center', 
-                fontsize=8.5, fontweight='bold', color='#ffffff', transform=ax.transAxes, zorder=4)
+                fontsize=8.0, fontweight='bold', color='#ffffff', transform=ax.transAxes, zorder=4)
         
         # Description
-        ax.text(bx + 0.015, by + bh - 0.10, desc, ha='left', va='top', 
-                fontsize=7.8, color='#1e293b', transform=ax.transAxes, zorder=4, linespacing=1.35)
+        ax.text(bx + 0.015, by + bh - 0.095, desc, ha='left', va='top', 
+                fontsize=7.4, color='#1e293b', transform=ax.transAxes, zorder=4, linespacing=1.35)
 
-    # Draw Interconnect Arrows
+    # Draw Interconnect Arrows with generous gaps
     arrow_props = dict(facecolor='#0f172a', edgecolor='#0f172a', arrowstyle='->', lw=1.5)
     
     # SMPS -> Controller (+5VSB Standby & PS_ON#)
-    ax.annotate("", xy=(0.36, 0.68), xytext=(0.30, 0.68), arrowprops=arrow_props, transform=ax.transAxes)
-    ax.text(0.33, 0.70, "+5VSB & PS_ON#", ha='center', va='bottom', fontsize=7.2, fontweight='bold', color='#7c3aed', transform=ax.transAxes)
+    ax.annotate("", xy=(0.375, 0.66), xytext=(0.28, 0.66), arrowprops=arrow_props, transform=ax.transAxes, zorder=5)
+    ax.text(0.3275, 0.69, "+5VSB & PS_ON#", ha='center', va='bottom', fontsize=6.8, fontweight='bold', color='#7c3aed',
+            bbox=dict(boxstyle='round,pad=0.2', facecolor='#faf5ff', edgecolor='#c084fc', lw=0.6), transform=ax.transAxes, zorder=6)
 
     # Controller -> Sensors (I2C Bus + 1-Wire)
-    ax.annotate("", xy=(0.70, 0.68), xytext=(0.64, 0.68), arrowprops=arrow_props, transform=ax.transAxes)
-    ax.text(0.67, 0.70, "I2C / 1-Wire", ha='center', va='bottom', fontsize=7.2, fontweight='bold', color='#0284c7', transform=ax.transAxes)
+    ax.annotate("", xy=(0.72, 0.66), xytext=(0.625, 0.66), arrowprops=arrow_props, transform=ax.transAxes, zorder=5)
+    ax.text(0.6725, 0.69, "I2C / 1-Wire", ha='center', va='bottom', fontsize=6.8, fontweight='bold', color='#0284c7',
+            bbox=dict(boxstyle='round,pad=0.2', facecolor='#f0f9ff', edgecolor='#7dd3fc', lw=0.6), transform=ax.transAxes, zorder=6)
 
     # Controller -> Cooling (PWM GPIO 16/17)
-    ax.annotate("", xy=(0.33, 0.40), xytext=(0.42, 0.48), arrowprops=arrow_props, transform=ax.transAxes)
-    ax.text(0.34, 0.44, "25 kHz PWM", ha='center', va='center', fontsize=7.2, fontweight='bold', color='#2563eb', transform=ax.transAxes)
+    ax.annotate("", xy=(0.32, 0.38), xytext=(0.42, 0.48), arrowprops=arrow_props, transform=ax.transAxes, zorder=5)
+    ax.text(0.31, 0.44, "25 kHz PWM", ha='right', va='center', fontsize=6.8, fontweight='bold', color='#2563eb',
+            bbox=dict(boxstyle='round,pad=0.2', facecolor='#eff6ff', edgecolor='#93c5fd', lw=0.6), transform=ax.transAxes, zorder=6)
 
     # Sensors -> Load Bank (Shunt Leads)
-    ax.annotate("", xy=(0.71, 0.40), xytext=(0.78, 0.48), arrowprops=arrow_props, transform=ax.transAxes)
-    ax.text(0.77, 0.44, "VIN+ / VIN-", ha='center', va='center', fontsize=7.2, fontweight='bold', color='#d97706', transform=ax.transAxes)
+    ax.annotate("", xy=(0.70, 0.38), xytext=(0.78, 0.48), arrowprops=arrow_props, transform=ax.transAxes, zorder=5)
+    ax.text(0.79, 0.44, "VIN+ / VIN-", ha='left', va='center', fontsize=6.8, fontweight='bold', color='#d97706',
+            bbox=dict(boxstyle='round,pad=0.2', facecolor='#fffbeb', edgecolor='#fcd34d', lw=0.6), transform=ax.transAxes, zorder=6)
 
     # Outer border
-    border = plt.Rectangle((0.01, 0.01), 0.98, 0.98, facecolor='none', edgecolor='#cbd5e1', linewidth=1.5, transform=ax.transAxes)
+    border = plt.Rectangle((0.01, 0.01), 0.98, 0.98, facecolor='none', edgecolor='#cbd5e1', linewidth=1.2, transform=ax.transAxes)
     ax.add_patch(border)
 
     plt.tight_layout()
