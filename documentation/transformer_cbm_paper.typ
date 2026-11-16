@@ -2,7 +2,6 @@
 // Title: Development of an IoT-Based Transformer Condition Monitoring System with Predictive Adaptive Thermal Management
 // High-Impact Academic Journal Publication Format
 
-#import "@preview/fletcher:0.5.8" as fletcher: diagram, node, edge, shapes
 
 #set page(
   paper: "a4",
@@ -13,8 +12,8 @@
       #grid(
         columns: (1fr, auto),
         align: (left, right),
-        [#text(size: 7.8pt, font: "Times New Roman", fill: rgb("475569"), style: "italic")[IEEE TRANSACTIONS ON INDUSTRIAL INFORMATICS / INSTRUMENTATION AND MEASUREMENT (PREPRINT)]],
-        [#text(size: 7.8pt, font: "Times New Roman", fill: rgb("475569"))[OCTOBER 2026]]
+        [#text(size: 7.5pt, font: "Times New Roman", fill: rgb("475569"), style: "italic")[TRANSFORMER CONDITION MONITORING & PREDICTIVE THERMAL MANAGEMENT]],
+        [#text(size: 7.5pt, font: "Times New Roman", fill: rgb("475569"))[TECHNICAL REPORT]]
       )
       #v(1pt)
       #line(length: 100%, stroke: 0.5pt + rgb("000000"))
@@ -22,8 +21,8 @@
       #grid(
         columns: (1fr, auto),
         align: (left, right),
-        [#text(size: 7.8pt, font: "Times New Roman", fill: rgb("475569"))[IEEE TRANSACTIONS ON INDUSTRIAL INFORMATICS, VOL. 22, NO. 5, OCTOBER 2026]],
-        [#text(size: 7.8pt, font: "Times New Roman", fill: rgb("475569"))[#counter(page).display("1")]]
+        [#text(size: 7.5pt, font: "Times New Roman", fill: rgb("475569"))[TRANSFORMER CONDITION MONITORING & PREDICTIVE ADAPTIVE THERMAL MANAGEMENT]],
+        [#text(size: 7.5pt, font: "Times New Roman", fill: rgb("475569"))[#counter(page).display("1")]]
       )
       #v(1pt)
       #line(length: 100%, stroke: 0.4pt + rgb("94a3b8"))
@@ -237,37 +236,9 @@ $ D_"auto" = max(g(T_f), g(T_p), D_"feedforward") $
 Here, $g(T)$ ramps linearly from $30%$ at $40 degree"C"$ to $100%$ at $65 degree"C"$. Fan duty increases immediately when needed, but decreases are limited to $1.2% / "second"$ to avoid acoustic hunting and motor wear.
 
 #ieee-figure(
-  caption: "Fig. 2. Predictive adaptive thermal management and supervisory actuation pipeline.",
+  caption: "Fig. 2. Hardware circuit schematic and instrumentation interconnect wiring, showing ESP32 GPIO allocation, 2N3904 active-low PS_ON# cutoff gating, INA219 multi-rail shunt sensing, DS18B20 1-Wire thermal bus, and TB6612FNG fan driver.",
   [
-    #diagram(
-      spacing: (7.0mm, 4.5mm),
-      node-stroke: 0.5pt + rgb("000000"),
-      node-corner-radius: 1.5pt,
-      node-inset: 2.0pt,
-      
-      node((0, 0), [*THERMAL PREDICTION*], stroke: none, fill: none),
-      node((1, 0), [*FEEDFORWARD KICK*], stroke: none, fill: none),
-      
-      node((0, 1), [Raw Core Temp $T_1$\ (DS18B20 1-Wire Probe)], width: 34mm, fill: rgb("f8fafc")),
-      node((1, 1), [Multi-Rail Shunt Telemetry\ (3#sym.times; INA219 Power Monitors)], width: 34mm, fill: rgb("f8fafc")),
-      
-      edge((0, 1), (0, 2), "-|>"),
-      edge((1, 1), (1, 2), "-|>"),
-      node((0, 2), [EMA Filter ($alpha=0.2$)\ & 30-s Rolling OLS Slope $r$], width: 34mm),
-      node((1, 2), [Secondary Joule Loss Model\ $P_"copper" = sum I_i^2 R_i$], width: 34mm),
-      
-      edge((0, 2), (0, 3), "-|>"),
-      edge((1, 2), (1, 3), "-|>"),
-      node((0, 3), [Projected Horizon Estimator\ $T_p = T_f + 30 r$  #sym.arrow.r  $g(T_p)$], width: 34mm, fill: rgb("f1f5f9")),
-      node((1, 3), [Instantaneous Current Kick\ $D_"ff" = 25% dot sum I_i$], width: 34mm, fill: rgb("fffbeb")),
-      
-      edge((0, 3), (0.5, 4), "-|>"),
-      edge((1, 3), (0.5, 4), "-|>"),
-      node((0.5, 4), [Supervisory Max Duty Arbiter: $D_"auto" = max(g(T_f), g(T_p), D_"ff")$\ Slew-Rate Limiter (Fast Rise, Max $-1.2% / "second"$ Decay)], width: 72mm, fill: rgb("e2e8f0")),
-      
-      edge((0.5, 4), (0.5, 5), "-|>"),
-      node((0.5, 5), [TB6612FNG H-Bridge Driver  #sym.arrow.r  25 kHz PWM Forced-Air Fan], width: 72mm, fill: rgb("ecfdf5")),
-    )
+    #image("figures/fig_circuit_schematic.png", width: 100%)
   ]
 )
 
