@@ -707,30 +707,30 @@ async function pollTelemetry() {
     // 7c. Update Firmware Fan Piecewise Curve Visualizer
     updateFanCurveDot(d.t_core, fanSpeedVal);
 
-    // 8. Power Rails Meters
-    const v12 = d.v_12v || 12.04;
-    const i12 = d.i_12v || 0.0;
+    // 8. Power Rails Meters (Strict Numeric Extraction to respect intentional 0.0 values)
+    const v12 = (d.v_12v !== undefined && d.v_12v !== null) ? Number(d.v_12v) : 0.0;
+    const i12 = (d.i_12v !== undefined && d.i_12v !== null) ? Number(d.i_12v) : 0.0;
     const w12 = v12 * i12;
     rail12vVolts.textContent = v12.toFixed(2);
     rail12vAmps.textContent = i12.toFixed(2);
     rail12vWatts.textContent = w12.toFixed(1);
 
-    const v5 = d.v_5v || 5.01;
-    const i5 = d.i_5v || 0.85;
+    const v5 = (d.v_5v !== undefined && d.v_5v !== null) ? Number(d.v_5v) : 0.0;
+    const i5 = (d.i_5v !== undefined && d.i_5v !== null) ? Number(d.i_5v) : 0.0;
     const w5 = v5 * i5;
     rail5vVolts.textContent = v5.toFixed(2);
     rail5vAmps.textContent = i5.toFixed(2);
     rail5vWatts.textContent = w5.toFixed(1);
 
-    const v3 = d.v_3v3 || 3.31;
-    const i3 = d.i_3v3 || 0.42;
+    const v3 = (d.v_3v3 !== undefined && d.v_3v3 !== null) ? Number(d.v_3v3) : 0.0;
+    const i3 = (d.i_3v3 !== undefined && d.i_3v3 !== null) ? Number(d.i_3v3) : 0.0;
     const w3 = v3 * i3;
     rail3v3Volts.textContent = v3.toFixed(2);
     rail3v3Amps.textContent = i3.toFixed(2);
     rail3v3Watts.textContent = w3.toFixed(1);
 
     // Composite Power & Multi-Rail Allocation Bar
-    const totalW = Math.max(0.1, w12 + w5 + w3);
+    const totalW = w12 + w5 + w3;
     const valTotalPower = document.getElementById('valTotalPower');
     if (valTotalPower) valTotalPower.textContent = totalW.toFixed(1);
 
@@ -742,15 +742,24 @@ async function pollTelemetry() {
     const pctRail3v3 = document.getElementById('pctRail3v3');
 
     if (splitBar12v && splitBar5v && splitBar3v3) {
-      const p12 = Math.min(100, Math.max(0, Math.round((w12 / totalW) * 100)));
-      const p5 = Math.min(100 - p12, Math.max(0, Math.round((w5 / totalW) * 100)));
-      const p3 = Math.max(0, 100 - p12 - p5);
-      splitBar12v.style.width = p12 + '%';
-      splitBar5v.style.width = p5 + '%';
-      splitBar3v3.style.width = p3 + '%';
-      if (pctRail12v) pctRail12v.textContent = p12 + '%';
-      if (pctRail5v) pctRail5v.textContent = p5 + '%';
-      if (pctRail3v3) pctRail3v3.textContent = p3 + '%';
+      if (totalW > 0.05) {
+        const p12 = Math.min(100, Math.max(0, Math.round((w12 / totalW) * 100)));
+        const p5 = Math.min(100 - p12, Math.max(0, Math.round((w5 / totalW) * 100)));
+        const p3 = Math.max(0, 100 - p12 - p5);
+        splitBar12v.style.width = p12 + '%';
+        splitBar5v.style.width = p5 + '%';
+        splitBar3v3.style.width = p3 + '%';
+        if (pctRail12v) pctRail12v.textContent = p12 + '%';
+        if (pctRail5v) pctRail5v.textContent = p5 + '%';
+        if (pctRail3v3) pctRail3v3.textContent = p3 + '%';
+      } else {
+        splitBar12v.style.width = '0%';
+        splitBar5v.style.width = '0%';
+        splitBar3v3.style.width = '0%';
+        if (pctRail12v) pctRail12v.textContent = '0%';
+        if (pctRail5v) pctRail5v.textContent = '0%';
+        if (pctRail3v3) pctRail3v3.textContent = '0%';
+      }
     }
 
     // 8. Heartbeat Timestamp

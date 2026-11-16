@@ -703,6 +703,8 @@ void sampleElectricalTelemetry() {
   if (probeI2C(0x40)) {
     telemetry.v_12v = ina12v.getBusVoltage_V() + (ina12v.getShuntVoltage_mV() / 1000.0f);
     telemetry.i_12v = max(0.0f, ina12v.getCurrent_mA() / 1000.0f);
+    if (telemetry.i_12v < 0.01f) telemetry.i_12v = 0.0f; // Sensor noise floor suppression
+    if (telemetry.v_12v < 0.5f && telemetry.i_12v == 0.0f) telemetry.v_12v = 0.0f; // Floating terminal clamp
     telemetry.p_12v = (telemetry.v_12v * telemetry.i_12v);
   } else {
     telemetry.v_12v = 0.0f;
@@ -714,6 +716,8 @@ void sampleElectricalTelemetry() {
   if (probeI2C(0x41)) {
     telemetry.v_5v = ina5v.getBusVoltage_V() + (ina5v.getShuntVoltage_mV() / 1000.0f);
     telemetry.i_5v = max(0.0f, ina5v.getCurrent_mA() / 1000.0f);
+    if (telemetry.i_5v < 0.01f) telemetry.i_5v = 0.0f; // Sensor noise floor suppression
+    if (telemetry.v_5v < 0.5f && telemetry.i_5v == 0.0f) telemetry.v_5v = 0.0f; // Floating terminal clamp
     telemetry.p_5v = (telemetry.v_5v * telemetry.i_5v);
   } else {
     telemetry.v_5v = 0.0f;
@@ -725,6 +729,8 @@ void sampleElectricalTelemetry() {
   if (probeI2C(0x44)) {
     telemetry.v_3v3 = ina3v3.getBusVoltage_V() + (ina3v3.getShuntVoltage_mV() / 1000.0f);
     telemetry.i_3v3 = max(0.0f, ina3v3.getCurrent_mA() / 1000.0f);
+    if (telemetry.i_3v3 < 0.01f) telemetry.i_3v3 = 0.0f; // Sensor noise floor suppression
+    if (telemetry.v_3v3 < 0.8f && telemetry.i_3v3 == 0.0f) telemetry.v_3v3 = 0.0f; // Floating terminal clamp (0.53V ghost clamp)
     telemetry.p_3v3 = (telemetry.v_3v3 * telemetry.i_3v3);
   } else {
     telemetry.v_3v3 = 0.0f;
