@@ -68,12 +68,9 @@ CREATE TABLE IF NOT EXISTS system_settings (
 
 INSERT OR IGNORE INTO system_settings (key, value) VALUES ('watchdog_email_enabled', '0');
 
--- Seed Initial Administrators & Baseline Data
+-- Seed Initial Administrator & Baseline Data
 INSERT OR IGNORE INTO authorized_users (email, name, role) 
 VALUES ('kumarisselva68@gmail.com', 'Kumar Selva (Admin)', 'ADMIN');
-
-INSERT OR IGNORE INTO authorized_users (email, name, role) 
-VALUES ('yogarathinam26@gmail.com', 'Yogarathinam (Admin)', 'ADMIN');
 
 INSERT INTO telemetry (device_id, t_core, t_inlet, t_predicted, rate_of_rise, v_12v, i_12v, v_5v, i_5v, v_3v3, i_3v3, pson_active, fault_code)
 VALUES ('TRANSFORMER_01', 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0);

@@ -6,7 +6,7 @@
 
 export async function sendBrevoAlert(env, { subject, title, incidentType, details, metrics = {} }) {
   const apiKey = env.BREVO_API_KEY;
-  const rawRecipients = env.ALERT_RECIPIENT_EMAIL || env.ALLOWED_EMAILS || 'kumarisselva68@gmail.com,yogarathinam26@gmail.com';
+  const rawRecipients = env.ALERT_RECIPIENT_EMAIL || env.ALLOWED_EMAILS || 'kumarisselva68@gmail.com';
   const senderEmail = env.BREVO_SENDER_EMAIL || 'alerts@transformer-cbm.internal';
 
   if (!apiKey || apiKey === 'YOUR_BREVO_API_KEY') {

@@ -304,7 +304,7 @@ html_template = """<!DOCTYPE html>
           </div>
           <div class="item">
             <span class="dot"></span>
-            <div><span class="tag tag-red">TEMP SENSOR</span> <strong>Temperature:</strong> Stick <strong>Probe 1</strong> directly on the transformer metal core; leave <strong>Probe 2</strong> in the surrounding room air.</div>
+            <div><span class="tag tag-red">TEMP SENSOR</span> <strong>Temperature:</strong> Probes are already fitted to the transformer. Simply connect this red tag wire to the controller board.</div>
           </div>
           <div class="item">
             <span class="dot"></span>
@@ -447,7 +447,7 @@ html_template = """<!DOCTYPE html>
           </div>
           <div class="item">
             <span class="dot"></span>
-            <div><strong>Signing In:</strong> Click <em>Sign in with Google</em> using your authorized email address (<span class="mono">kumarisselva68@gmail.com</span>, <span class="mono">yogarathinam26@gmail.com</span>).</div>
+            <div><strong>Signing In:</strong> Click <em>Sign in with Google</em> (Default Admin: <span class="mono">kumarisselva68@gmail.com</span>). Additional admin and viewer accounts can be added anytime in the Dashboard Settings!</div>
           </div>
           <div class="item">
             <span class="dot"></span>
