@@ -91,6 +91,12 @@ const chkNotifyOvertemp = document.getElementById('chkNotifyOvertemp');
 const chkNotifyEmergency = document.getElementById('chkNotifyEmergency');
 const chkNotifyPowerOff = document.getElementById('chkNotifyPowerOff');
 const btnSaveNotifications = document.getElementById('btnSaveNotifications');
+const inputRecipientEmail = document.getElementById('inputRecipientEmail');
+const btnUseMyEmail = document.getElementById('btnUseMyEmail');
+const inputBrevoApiKey = document.getElementById('inputBrevoApiKey');
+const inputBrevoSenderEmail = document.getElementById('inputBrevoSenderEmail');
+const btnSendTestEmail = document.getElementById('btnSendTestEmail');
+const lblActiveRecipient = document.getElementById('lblActiveRecipient');
 
 // Predictive Health & Insulation Prognostics Elements
 const valHealthIndex = document.getElementById('valHealthIndex');
@@ -368,6 +374,16 @@ async function verifySession() {
     userRoleBadge.textContent = currentUser.role || 'VIEWER';
     if (currentUser.picture) {
       userAvatar.src = currentUser.picture;
+    }
+
+    // Default recipient to logged-in user email if not yet set
+    if (currentUser.email) {
+      if (inputRecipientEmail && !inputRecipientEmail.value) {
+        inputRecipientEmail.value = currentUser.email;
+      }
+      if (lblActiveRecipient && (!lblActiveRecipient.textContent || lblActiveRecipient.textContent === '--')) {
+        lblActiveRecipient.textContent = currentUser.email;
+      }
     }
 
     // Role-based visibility
@@ -1404,19 +1420,38 @@ function setupSettingsListeners() {
       const powerOff = chkNotifyPowerOff ? chkNotifyPowerOff.checked : true;
       const watchdog = chkWatchdogEmail ? chkWatchdogEmail.checked : false;
 
+      const payload = {
+        notify_overtemp_email: overtemp,
+        notify_emergency_email: emergency,
+        notify_power_off_email: powerOff,
+        watchdog_email_enabled: watchdog
+      };
+
+      if (inputRecipientEmail && inputRecipientEmail.value.trim()) {
+        payload.alert_recipient_email = inputRecipientEmail.value.trim().toLowerCase();
+      }
+      if (inputBrevoApiKey && inputBrevoApiKey.value.trim()) {
+        payload.brevo_api_key = inputBrevoApiKey.value.trim();
+      }
+      if (inputBrevoSenderEmail && inputBrevoSenderEmail.value.trim()) {
+        payload.brevo_sender_email = inputBrevoSenderEmail.value.trim().toLowerCase();
+      }
+
       try {
         const res = await apiFetch('/api/settings', {
           method: 'POST',
-          body: JSON.stringify({
-            notify_overtemp_email: overtemp,
-            notify_emergency_email: emergency,
-            notify_power_off_email: powerOff,
-            watchdog_email_enabled: watchdog
-          })
+          body: JSON.stringify(payload)
         });
 
         if (res.ok) {
           updateWatchdogPill(watchdog);
+          if (inputRecipientEmail && lblActiveRecipient) {
+            lblActiveRecipient.textContent = inputRecipientEmail.value.trim();
+          }
+          if (inputBrevoApiKey && inputBrevoApiKey.value.trim()) {
+            inputBrevoApiKey.value = '';
+            inputBrevoApiKey.placeholder = '•••••••••••••••• (API Key Configured)';
+          }
           showToast('Notification dispatch preferences successfully updated.', 'success');
           loadAlerts();
         } else {
@@ -1425,6 +1460,55 @@ function setupSettingsListeners() {
         }
       } catch (err) {
         showToast(`Network Error: ${err.message}`, 'error');
+      }
+    });
+  }
+
+  // Use Logged-in Email Button
+  if (btnUseMyEmail) {
+    btnUseMyEmail.addEventListener('click', () => {
+      if (currentUser && currentUser.email) {
+        if (inputRecipientEmail) inputRecipientEmail.value = currentUser.email;
+        if (lblActiveRecipient) lblActiveRecipient.textContent = currentUser.email;
+        showToast(`Recipient email set to logged-in user: ${currentUser.email}`, 'info');
+      } else {
+        showToast('No active user session detected', 'warning');
+      }
+    });
+  }
+
+  // Send Test Email Button
+  if (btnSendTestEmail) {
+    btnSendTestEmail.addEventListener('click', async () => {
+      const recipient = (inputRecipientEmail ? inputRecipientEmail.value.trim() : '') || (currentUser ? currentUser.email : '');
+      if (!recipient || !recipient.includes('@')) {
+        showToast('Please enter a valid recipient email address', 'warning');
+        if (inputRecipientEmail) inputRecipientEmail.focus();
+        return;
+      }
+
+      const origText = btnSendTestEmail.innerHTML;
+      btnSendTestEmail.disabled = true;
+      btnSendTestEmail.innerHTML = `<span>Sending Test Email...</span>`;
+
+      try {
+        const res = await apiFetch('/api/settings/test-email', {
+          method: 'POST',
+          body: JSON.stringify({ recipient_email: recipient })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(`Test email successfully dispatched to ${recipient}! Check your inbox.`, 'success');
+          if (lblActiveRecipient) lblActiveRecipient.textContent = recipient;
+          loadAlerts();
+        } else {
+          showToast(`Test email error: ${data.error || 'Dispatch failed'}`, 'error');
+        }
+      } catch (err) {
+        showToast(`Network error: ${err.message}`, 'error');
+      } finally {
+        btnSendTestEmail.disabled = false;
+        btnSendTestEmail.innerHTML = origText;
       }
     });
   }
@@ -1569,6 +1653,22 @@ async function loadSystemSettings() {
     }
     if (s.horizon_sec && inputHorizonSec && !localStorage.getItem('cbm_horizon_sec')) {
       inputHorizonSec.value = s.horizon_sec;
+    }
+
+    if (inputRecipientEmail) {
+      if (s.alert_recipient_email) {
+        inputRecipientEmail.value = s.alert_recipient_email;
+        if (lblActiveRecipient) lblActiveRecipient.textContent = s.alert_recipient_email;
+      } else if (currentUser && currentUser.email) {
+        inputRecipientEmail.value = currentUser.email;
+        if (lblActiveRecipient) lblActiveRecipient.textContent = currentUser.email;
+      }
+    }
+    if (inputBrevoSenderEmail && s.brevo_sender_email) {
+      inputBrevoSenderEmail.value = s.brevo_sender_email;
+    }
+    if (inputBrevoApiKey && s.brevo_key_configured) {
+      inputBrevoApiKey.placeholder = '•••••••••••••••• (API Key Configured)';
     }
   } catch (err) {
     console.error('[LOAD_SETTINGS_ERROR]', err);

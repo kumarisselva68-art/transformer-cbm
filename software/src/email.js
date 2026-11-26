@@ -4,14 +4,37 @@
  * Designed in Apple/Linear-inspired dark industrial aesthetic
  */
 
-export async function sendBrevoAlert(env, { subject, title, incidentType, details, metrics = {} }) {
-  const apiKey = env.BREVO_API_KEY;
-  const rawRecipients = env.ALERT_RECIPIENT_EMAIL || env.ALLOWED_EMAILS || 'kumarisselva68@gmail.com';
-  const senderEmail = env.BREVO_SENDER_EMAIL || 'alerts@transformer-cbm.internal';
+import { DB } from './db.js';
 
-  if (!apiKey || apiKey === 'YOUR_BREVO_API_KEY') {
-    console.warn('[BREVO_EMAIL_SKIPPED] Brevo API Key not configured in environment secrets.');
-    return { success: false, reason: 'API_KEY_NOT_CONFIGURED' };
+export async function sendBrevoAlert(env, { subject, title, incidentType, details, metrics = {}, recipientEmail = null }) {
+  let apiKey = env.BREVO_API_KEY;
+  let senderEmail = env.BREVO_SENDER_EMAIL || 'alerts@transformer-cbm.internal';
+  let rawRecipients = recipientEmail;
+
+  if (env.DB) {
+    try {
+      const dbKey = await DB.getSetting(env.DB, 'brevo_api_key', null);
+      if (dbKey && dbKey.trim().length > 0) apiKey = dbKey.trim();
+
+      const dbSender = await DB.getSetting(env.DB, 'brevo_sender_email', null);
+      if (dbSender && dbSender.trim().length > 0) senderEmail = dbSender.trim();
+
+      if (!rawRecipients) {
+        const dbRecipient = await DB.getSetting(env.DB, 'alert_recipient_email', null);
+        if (dbRecipient && dbRecipient.trim().length > 0) rawRecipients = dbRecipient.trim();
+      }
+    } catch (e) {
+      console.warn('[BREVO_SETTINGS_LOOKUP_ERR]', e.message);
+    }
+  }
+
+  if (!rawRecipients) {
+    rawRecipients = env.ALERT_RECIPIENT_EMAIL || env.ALLOWED_EMAILS || 'kumarisselva68@gmail.com';
+  }
+
+  if (!apiKey || apiKey === 'YOUR_BREVO_API_KEY' || apiKey.includes('REDACTED')) {
+    console.warn('[BREVO_EMAIL_SKIPPED] Brevo API Key not configured in environment or settings.');
+    return { success: false, reason: 'API_KEY_NOT_CONFIGURED', error: 'Brevo API key is not configured. Please enter your Brevo API key in Settings.' };
   }
 
   // Parse comma-separated recipient addresses

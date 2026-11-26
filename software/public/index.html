@@ -1075,12 +1075,40 @@
                   </label>
                 </div>
 
-                <div class="settings-action-bar">
-                  <button id="btnSaveNotifications" class="btn-primary-sm">Save Notification Preferences</button>
+                <!-- Recipient Email Configuration -->
+                <div class="setting-input-card" style="margin-top: 16px; padding: 14px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: 10px;">
+                  <div class="setting-text-wrap" style="margin-bottom: 10px;">
+                    <span class="setting-title">Alert Notification Recipient Email</span>
+                    <p class="setting-desc">All incident dispatches and watchdog alerts are delivered to this address. Defaults to your authenticated Google account.</p>
+                  </div>
+                  <div class="user-input-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    <input type="email" id="inputRecipientEmail" class="form-input" placeholder="recipient@gmail.com" style="flex: 1; min-width: 220px;">
+                    <button type="button" id="btnUseMyEmail" class="btn-secondary-outline" title="Use current logged-in Google email" style="white-space: nowrap; height: 38px;">Use Logged-in Email</button>
+                  </div>
                 </div>
 
-                <div class="watchdog-meta-bar" style="margin-top: 10px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
-                  <span>Authorized Notification Recipients: <strong class="mono">kumarisselva68@gmail.com</strong></span>
+                <!-- Brevo API Key & Sender Configuration -->
+                <div class="setting-input-card" style="margin-top: 12px; padding: 14px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: 10px;">
+                  <div class="setting-text-wrap" style="margin-bottom: 10px;">
+                    <span class="setting-title">Brevo Transactional API Key &amp; Sender (Optional)</span>
+                    <p class="setting-desc">Provide or update your Brevo API key (starts with <code>xkeysib-</code>) and verified sender email directly.</p>
+                  </div>
+                  <div class="user-input-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    <input type="password" id="inputBrevoApiKey" class="form-input" placeholder="Brevo API Key (xkeysib-...)" style="flex: 1; min-width: 220px;" autocomplete="off">
+                    <input type="email" id="inputBrevoSenderEmail" class="form-input" placeholder="Sender Email (e.g. alerts@domain.com)" style="flex: 1; min-width: 200px;">
+                  </div>
+                </div>
+
+                <div class="settings-action-bar" style="display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; align-items: center;">
+                  <button id="btnSaveNotifications" class="btn-primary-sm">Save Notification Preferences</button>
+                  <button id="btnSendTestEmail" class="btn-secondary-outline" style="height: 36px; display: inline-flex; align-items: center; gap: 6px;">
+                    <svg viewBox="0 0 24 24" style="width: 15px; height: 15px; fill: currentColor;"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                    <span>Send Test Email</span>
+                  </button>
+                </div>
+
+                <div class="watchdog-meta-bar" style="margin-top: 14px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
+                  <span>Active Notification Recipient: <strong class="mono" id="lblActiveRecipient">--</strong></span>
                 </div>
               </div>
             </div>

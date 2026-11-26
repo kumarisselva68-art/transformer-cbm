@@ -392,6 +392,11 @@ export default {
           const predTripVal = await DB.getSetting(env.DB, 'pred_trip_limit', '70.0');
           const horizonVal = await DB.getSetting(env.DB, 'horizon_sec', '30');
 
+          const alertRecipient = await DB.getSetting(env.DB, 'alert_recipient_email', user ? user.email : (env.ALERT_RECIPIENT_EMAIL || ''));
+          const brevoSender = await DB.getSetting(env.DB, 'brevo_sender_email', env.BREVO_SENDER_EMAIL || '');
+          const brevoKey = await DB.getSetting(env.DB, 'brevo_api_key', '');
+          const hasBrevoKey = Boolean((brevoKey && brevoKey.length > 5) || (env.BREVO_API_KEY && !env.BREVO_API_KEY.includes('REDACTED')));
+
           return jsonResponse({
             status: 'ok',
             settings: {
@@ -401,18 +406,34 @@ export default {
               notify_power_off_email: powerOffVal === '1',
               core_trip_limit: parseFloat(coreTripVal) || 65.0,
               pred_trip_limit: parseFloat(predTripVal) || 70.0,
-              horizon_sec: parseInt(horizonVal, 10) || 30
+              horizon_sec: parseInt(horizonVal, 10) || 30,
+              alert_recipient_email: alertRecipient || (user ? user.email : ''),
+              brevo_sender_email: brevoSender,
+              brevo_key_configured: hasBrevoKey
             }
           });
         }
 
-        // Route: Update Dynamic System Settings (Admin Only)
+        // Route: Update Dynamic System Settings (Admin / Operator)
         if (path === '/api/settings' && request.method === 'POST') {
-          if (user.role !== 'ADMIN') {
-            return jsonResponse({ error: 'Admin permission required' }, 403);
+          if (user.role !== 'ADMIN' && user.role !== 'OPERATOR') {
+            return jsonResponse({ error: 'Operator or Admin permission required' }, 403);
           }
           const body = await request.json();
 
+          if (typeof body.alert_recipient_email !== 'undefined') {
+            const cleanEmail = String(body.alert_recipient_email).trim().toLowerCase();
+            if (cleanEmail && !cleanEmail.includes('@')) {
+              return jsonResponse({ error: 'Invalid alert recipient email address' }, 400);
+            }
+            await DB.setSetting(env.DB, 'alert_recipient_email', cleanEmail);
+          }
+          if (typeof body.brevo_api_key !== 'undefined' && body.brevo_api_key.trim().length > 0) {
+            await DB.setSetting(env.DB, 'brevo_api_key', body.brevo_api_key.trim());
+          }
+          if (typeof body.brevo_sender_email !== 'undefined') {
+            await DB.setSetting(env.DB, 'brevo_sender_email', body.brevo_sender_email.trim().toLowerCase());
+          }
           if (typeof body.watchdog_email_enabled !== 'undefined') {
             await DB.setSetting(env.DB, 'watchdog_email_enabled', body.watchdog_email_enabled ? '1' : '0');
           }
@@ -443,6 +464,65 @@ export default {
           ));
 
           return jsonResponse({ status: 'settings_updated' });
+        }
+
+        // Route: Dispatch Test Email via Brevo
+        if (path === '/api/settings/test-email' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          const targetEmail = (body.recipient_email || '').trim().toLowerCase() ||
+                              (await DB.getSetting(env.DB, 'alert_recipient_email', null)) ||
+                              user.email;
+
+          if (!targetEmail || !targetEmail.includes('@')) {
+            return jsonResponse({ error: 'A valid recipient email is required to send a test alert.' }, 400);
+          }
+
+          const latest = await DB.getLatestTelemetry(env.DB, 'TRANSFORMER_01');
+          const metrics = latest ? {
+            deviceId: latest.device_id,
+            t_core: latest.t_core,
+            t_inlet: latest.t_inlet,
+            t_predicted: latest.t_predicted,
+            pson_active: latest.pson_active
+          } : {
+            deviceId: 'TMS-ESP32 Rev 3.0',
+            t_core: 38.2,
+            t_inlet: 27.5,
+            t_predicted: 38.5,
+            pson_active: 1
+          };
+
+          const result = await sendBrevoAlert(env, {
+            subject: 'SYSTEM TEST: Transactional Email Channel Active',
+            title: 'Diagnostic Test Notification',
+            incidentType: 'SYSTEM_TEST_VERIFICATION',
+            details: `This is a test notification requested by <strong>${user.name || user.email}</strong> (${user.role}) to verify transactional alert routing.<br><br>The Brevo email engine, Cloudflare Edge worker, and recipient routing are operating normally. All incident notifications and watchdog alerts will be delivered to this inbox.`,
+            metrics,
+            recipientEmail: targetEmail
+          });
+
+          if (!result.success) {
+            return jsonResponse({
+              error: result.error || result.reason || 'Failed to dispatch test email',
+              reason: result.reason || 'BREVO_ERROR'
+            }, 500);
+          }
+
+          ctx.waitUntil(DB.recordAlert(
+            env.DB,
+            'TRANSFORMER_01',
+            'TEST_EMAIL_DISPATCH',
+            `Manual test email dispatched to ${targetEmail} by ${user.email} (${user.role})`,
+            metrics.t_core,
+            1
+          ));
+
+          return jsonResponse({
+            status: 'ok',
+            message: `Test email dispatched successfully to ${targetEmail}`,
+            recipient: targetEmail,
+            messageId: result.messageId
+          });
         }
 
         return jsonResponse({ error: 'API route not found' }, 404);
