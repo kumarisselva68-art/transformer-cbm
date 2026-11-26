@@ -156,7 +156,23 @@ export default {
         if (path === '/api/telemetry/latest' && request.method === 'GET') {
           const deviceId = url.searchParams.get('device_id') || 'TRANSFORMER_01';
           const latest = await DB.getLatestTelemetry(env.DB, deviceId);
-          return jsonResponse({ status: 'ok', data: latest || null });
+          
+          let isOnline = false;
+          let elapsedSeconds = null;
+          if (latest && latest.created_at) {
+            const rawTime = String(latest.created_at).trim();
+            const createdMs = new Date(rawTime.endsWith('Z') ? rawTime : rawTime + 'Z').getTime();
+            elapsedSeconds = Math.max(0, Math.floor((Date.now() - createdMs) / 1000));
+            // ESP32 reports every 2 seconds. If no report within 15 seconds, mark offline.
+            isOnline = elapsedSeconds <= 15;
+          }
+
+          return jsonResponse({ 
+            status: 'ok', 
+            data: latest || null,
+            is_online: isOnline,
+            seconds_since_heartbeat: elapsedSeconds
+          });
         }
 
         // Route: Get Telemetry History for Charts

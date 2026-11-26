@@ -12,8 +12,8 @@ export const DB = {
       INSERT INTO telemetry (
         device_id, t_core, t_inlet, t_predicted, rate_of_rise,
         v_12v, i_12v, v_5v, i_5v, v_3v3, i_3v3,
-        pson_active, fault_code
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        pson_active, fault_code, fan_speed
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     return await db.prepare(query).bind(
       data.device_id || 'TRANSFORMER_01',
@@ -28,7 +28,8 @@ export const DB = {
       data.v_3v3 ?? 0.0,
       data.i_3v3 ?? 0.0,
       data.pson_active ? 1 : 0,
-      data.fault_code ?? 0
+      data.fault_code ?? 0,
+      data.fan_speed ?? 0
     ).run();
   },
 
@@ -61,7 +62,7 @@ export const DB = {
       const results = await db.prepare(`
         SELECT * FROM (
           SELECT id, device_id, t_core, t_inlet, t_predicted, rate_of_rise,
-                 v_12v, i_12v, v_5v, i_5v, v_3v3, i_3v3, pson_active, fault_code, created_at
+                 v_12v, i_12v, v_5v, i_5v, v_3v3, i_3v3, pson_active, fault_code, fan_speed, created_at
           FROM telemetry
           WHERE device_id = ?
           ORDER BY id DESC
@@ -78,7 +79,7 @@ export const DB = {
     const fallback = await db.prepare(`
       SELECT * FROM (
         SELECT id, device_id, t_core, t_inlet, t_predicted, rate_of_rise,
-               v_12v, i_12v, v_5v, i_5v, v_3v3, i_3v3, pson_active, fault_code, created_at
+               v_12v, i_12v, v_5v, i_5v, v_3v3, i_3v3, pson_active, fault_code, fan_speed, created_at
         FROM telemetry
         ORDER BY id DESC
         LIMIT ?

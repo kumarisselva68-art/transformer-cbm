@@ -36,6 +36,7 @@ const readoutRateOfRise = document.getElementById('readoutRateOfRise');
 const arcFanSpeed = document.getElementById('arcFanSpeed');
 const readoutFanSpeed = document.getElementById('readoutFanSpeed');
 const readoutFanMode = document.getElementById('readoutFanMode');
+const readoutFanDuty = document.getElementById('readoutFanDuty');
 const animatedFanSvg = document.getElementById('animatedFanSvg');
 
 // Hero Banner
@@ -525,7 +526,10 @@ let prevTripState = false;
 async function pollTelemetry() {
   try {
     let d;
+    let isOnline = false;
+
     if (demoSimulatorState) {
+      isOnline = true;
       if (demoSimulatorState === 'NORMAL') {
         simulatedData.t_core = +(38.2 + (Math.random() * 0.4 - 0.2)).toFixed(2);
         simulatedData.t_inlet = +(27.5 + (Math.random() * 0.2 - 0.1)).toFixed(2);
@@ -533,12 +537,14 @@ async function pollTelemetry() {
         simulatedData.t_predicted = +(simulatedData.t_core + 0.3).toFixed(2);
         simulatedData.pson_active = 1;
         simulatedData.fault_code = 0;
+        simulatedData.fan_speed = 50;
       } else if (demoSimulatorState === 'OVERHEAT') {
         if (simulatedData.t_core < 68.5) {
           simulatedData.t_core = +(simulatedData.t_core + 0.85).toFixed(2);
         }
         simulatedData.rate_of_rise = 0.28;
         simulatedData.t_predicted = +(simulatedData.t_core + 30 * simulatedData.rate_of_rise).toFixed(2);
+        simulatedData.fan_speed = 100;
         if (simulatedData.t_core >= 65.0) {
           simulatedData.pson_active = 0;
           simulatedData.fault_code = 1;
@@ -547,6 +553,7 @@ async function pollTelemetry() {
         simulatedData.t_core = +Math.max(34.0, simulatedData.t_core - 0.95).toFixed(2);
         simulatedData.rate_of_rise = -0.19;
         simulatedData.t_predicted = +Math.max(32.0, simulatedData.t_core - 5.7).toFixed(2);
+        simulatedData.fan_speed = 75;
         if (simulatedData.t_core <= 50.0) {
           simulatedData.pson_active = 1;
           simulatedData.fault_code = 0;
@@ -559,252 +566,415 @@ async function pollTelemetry() {
       if (!res.ok) return;
       const result = await res.json();
       d = result.data;
-      if (!d) return;
-    }
 
-    // 1. Update Transformer Core Hotspot (T1)
-    readoutCoreTemp.textContent = d.t_core.toFixed(1);
-    const corePct = Math.min(1, Math.max(0, (d.t_core - 20) / 50));
-    arcCoreTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - corePct);
-
-    const tripLimit = parseFloat(inputCoreTripLimit ? inputCoreTripLimit.value : 65.0);
-    if (d.t_core === 0.0) {
-      arcCoreTemp.style.stroke = 'var(--border-subtle)';
-      tagCoreStatus.textContent = 'DISCONNECTED';
-      tagCoreStatus.className = 'mono font-bold text-dim';
-      tagCoreStatus.style.color = 'var(--text-dim)';
-    } else if (d.t_core >= tripLimit) {
-      arcCoreTemp.style.stroke = 'var(--color-rose)';
-      tagCoreStatus.textContent = 'FAULT TRIP';
-      tagCoreStatus.className = 'mono font-bold text-danger';
-    } else if (d.t_core >= tripLimit - 10.0) {
-      arcCoreTemp.style.stroke = 'var(--color-amber)';
-      tagCoreStatus.textContent = 'ELEVATED';
-      tagCoreStatus.className = 'mono font-bold';
-      tagCoreStatus.style.color = 'var(--color-amber)';
-    } else {
-      arcCoreTemp.style.stroke = 'var(--color-emerald)';
-      tagCoreStatus.textContent = 'NOMINAL';
-      tagCoreStatus.className = 'tag-status-normal';
-      tagCoreStatus.style.color = '';
-    }
-
-    // 2. Update Cooling Airflow Inlet (T2)
-    readoutInletTemp.textContent = d.t_inlet.toFixed(1);
-    const inletPct = (d.t_inlet > 0.0) ? Math.min(1, Math.max(0, (d.t_inlet - 15) / 35)) : 0;
-    arcInletTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - inletPct);
-    if (d.t_core > 0.0 && d.t_inlet > 0.0) {
-      readoutDeltaT.textContent = (d.t_core - d.t_inlet).toFixed(1) + ' °C';
-      const elDelta = document.getElementById('valThermalDelta');
-      if (elDelta) elDelta.textContent = (d.t_core - d.t_inlet >= 0 ? '+' : '') + (d.t_core - d.t_inlet).toFixed(1);
-    } else {
-      readoutDeltaT.textContent = '--';
-      const elDelta = document.getElementById('valThermalDelta');
-      if (elDelta) elDelta.textContent = '--';
-    }
-
-    // 3. Update Predictive Horizon (Tp)
-    readoutPredTemp.textContent = d.t_predicted.toFixed(1);
-    const predPct = (d.t_predicted > 0.0) ? Math.min(1, Math.max(0, (d.t_predicted - 20) / 50)) : 0;
-    arcPredTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - predPct);
-    readoutRateOfRise.textContent = (d.rate_of_rise >= 0 ? '+' : '') + d.rate_of_rise.toFixed(2) + ' °C/s';
-
-    // 4. Update Active Fan Modulation (Piecewise PWM Curve matching firmware)
-    let fanSpeedVal = 0;
-    if (d.fan_speed !== undefined && d.fan_speed !== null) {
-      fanSpeedVal = Number(d.fan_speed);
-    } else if (d.pson_active && d.t_core > 0.0) {
-      if (d.t_core < 35.0) fanSpeedVal = 0;
-      else if (d.t_core < 45.0) fanSpeedVal = 30;
-      else if (d.t_core < 55.0) fanSpeedVal = 50;
-      else if (d.t_core < 62.0) fanSpeedVal = 75;
-      else fanSpeedVal = 100;
-    }
-    const fanPct = fanSpeedVal / 100;
-    arcFanSpeed.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - fanPct);
-    readoutFanSpeed.textContent = `${fanSpeedVal}%`;
-    
-    if (fanSpeedVal > 0 && d.pson_active) {
-      animatedFanSvg.classList.add('spinning');
-    } else {
-      animatedFanSvg.classList.remove('spinning');
-    }
-
-    // 5. Update Master Power Switch & State Display
-    if (chkMasterPowerToggle) {
-      chkMasterPowerToggle.checked = d.pson_active;
-    }
-    if (d.pson_active) {
-      mainStateChip.className = 'status-chip';
-      mainStateChip.textContent = 'MAIN OUTPUT ENERGIZED';
-      ctrlPowerStatusTag.className = 'power-status-tag';
-      ctrlPowerStatusTag.textContent = 'ACTIVE [ENERGIZED]';
-      if (lblPowerStateTitle) lblPowerStateTitle.textContent = 'Main Output Energized';
-      if (lblPowerStateSub) lblPowerStateSub.textContent = 'Transformer main rails are active and delivering power to the load.';
-    } else {
-      mainStateChip.className = 'status-chip off';
-      mainStateChip.textContent = 'MAIN RAILS ISOLATED';
-      ctrlPowerStatusTag.className = 'power-status-tag off';
-      ctrlPowerStatusTag.textContent = 'ISOLATED [DE-ENERGIZED]';
-      if (lblPowerStateTitle) lblPowerStateTitle.textContent = 'Main Output Isolated';
-      if (lblPowerStateSub) lblPowerStateSub.textContent = 'Transformer output rails are safely de-energized.';
-    }
-
-    // 6. System Health Indicator
-    if (d.t_core >= tripLimit || (d.fault_code && d.fault_code > 0)) {
-      healthDot.className = 'health-dot red';
-      healthStatusText.textContent = 'SUPERVISORY TRIP';
-      if (heroHeading) {
-        heroHeading.textContent = 'SUPERVISORY TRIP';
-        heroHeading.classList.add('text-danger');
-      }
-      if (heroSub) heroSub.textContent = 'Hardware safety trip latched — main output rails isolated.';
-    } else {
-      healthDot.className = 'health-dot';
-      healthStatusText.textContent = 'SYSTEM NORMAL';
-      if (heroHeading) {
-        heroHeading.textContent = 'SYSTEM NORMAL';
-        heroHeading.classList.remove('text-danger');
-      }
-      if (heroSub) heroSub.textContent = 'Continuous multi-rail telemetry and dual overtemperature supervision active.';
-    }
-
-    // 7. Predictive Health & IEEE Std C57.91 Arrhenius Prognostics
-    const deltaT = d.t_core - d.t_inlet;
-    const tHst = d.t_core + 0.08 * Math.max(0, deltaT) + 2.5; // Virtual Winding Hotspot (~ +4.2°C gradient)
-    // IEEE Std C57.91 Arrhenius Aging Acceleration Factor (relative to 110°C / 383.15 K standard reference)
-    const fAa = Math.exp((15000 / 383.15) - (15000 / (tHst + 273.15)));
-
-    // Composite Transformer Health Index HI (0 - 100%)
-    const penThermal = Math.max(0, (d.t_core - 45) * 1.4);
-    const penAging = Math.min(20, fAa * 200);
-    const penTrip = (d.pson_active === 0 || (d.fault_code && d.fault_code > 0)) ? 15 : 0;
-    const healthIndex = Math.max(0, Math.min(100, 100 - penThermal - penAging - penTrip));
-
-    if (valHealthIndex) valHealthIndex.textContent = healthIndex.toFixed(1);
-    if (barHealthIndex) barHealthIndex.style.width = healthIndex.toFixed(1) + '%';
-    if (valHotspotEstimate) valHotspotEstimate.textContent = tHst.toFixed(1);
-    if (valArrheniusFactor) valArrheniusFactor.textContent = fAa < 0.001 ? '< 0.001' : fAa.toFixed(3);
-    if (valThermalDelta) valThermalDelta.textContent = (deltaT >= 0 ? '+' : '') + deltaT.toFixed(1);
-
-    if (badgeHealthClassification && barHealthIndex && textHealthAdvisory) {
-      if (healthIndex >= 90) {
-        badgeHealthClassification.textContent = 'OPTIMAL';
-        badgeHealthClassification.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
-        badgeHealthClassification.style.color = 'var(--color-emerald)';
-        badgeHealthClassification.style.borderColor = 'rgba(16, 185, 129, 0.3)';
-        barHealthIndex.style.background = 'var(--color-emerald)';
-        textHealthAdvisory.textContent = 'Thermal margin optimal — Class B endurance verified.';
-      } else if (healthIndex >= 75) {
-        badgeHealthClassification.textContent = 'MODERATE';
-        badgeHealthClassification.style.backgroundColor = 'rgba(6, 182, 212, 0.15)';
-        badgeHealthClassification.style.color = 'var(--color-cyan)';
-        badgeHealthClassification.style.borderColor = 'rgba(6, 182, 212, 0.3)';
-        barHealthIndex.style.background = 'var(--color-cyan)';
-        textHealthAdvisory.textContent = 'Moderate thermal rise — dynamic cooling active.';
-      } else if (healthIndex >= 55) {
-        badgeHealthClassification.textContent = 'DEGRADED';
-        badgeHealthClassification.style.backgroundColor = 'rgba(245, 158, 11, 0.15)';
-        badgeHealthClassification.style.color = 'var(--color-amber)';
-        badgeHealthClassification.style.borderColor = 'rgba(245, 158, 11, 0.3)';
-        barHealthIndex.style.background = 'var(--color-amber)';
-        textHealthAdvisory.textContent = 'Elevated core temperature — accelerated aging advisory.';
-      } else {
-        badgeHealthClassification.textContent = 'CRITICAL TRIP';
-        badgeHealthClassification.style.backgroundColor = 'rgba(244, 63, 94, 0.15)';
-        badgeHealthClassification.style.color = 'var(--color-rose)';
-        badgeHealthClassification.style.borderColor = 'rgba(244, 63, 94, 0.3)';
-        barHealthIndex.style.background = 'var(--color-rose)';
-        textHealthAdvisory.textContent = 'Overtemperature lockout active — main load rails isolated.';
+      if (result.is_online !== undefined) {
+        isOnline = Boolean(result.is_online);
+      } else if (d && d.created_at) {
+        const rawTime = String(d.created_at).trim();
+        const createdMs = new Date(rawTime.endsWith('Z') ? rawTime : rawTime + 'Z').getTime();
+        const elapsed = Math.floor((Date.now() - createdMs) / 1000);
+        isOnline = elapsed <= 15;
       }
     }
 
-    // 7b. Sound Industrial Safety Chime on trip transition
-    const isTripped = (d.t_core >= tripLimit || (d.fault_code && d.fault_code > 0) || d.pson_active === 0);
-    if (isTripped && !prevTripState) {
-      playSafetyChime();
-    }
-    prevTripState = isTripped;
-
-    // 7c. Update Firmware Fan Piecewise Curve Visualizer
-    updateFanCurveDot(d.t_core, fanSpeedVal);
-
-    // 8. Power Rails Meters (Strict Numeric Extraction to respect intentional 0.0 values)
-    const v12 = (d.v_12v !== undefined && d.v_12v !== null) ? Number(d.v_12v) : 0.0;
-    const i12 = (d.i_12v !== undefined && d.i_12v !== null) ? Number(d.i_12v) : 0.0;
-    const w12 = v12 * i12;
-    rail12vVolts.textContent = v12.toFixed(2);
-    rail12vAmps.textContent = i12.toFixed(2);
-    rail12vWatts.textContent = w12.toFixed(1);
-
-    const v5 = (d.v_5v !== undefined && d.v_5v !== null) ? Number(d.v_5v) : 0.0;
-    const i5 = (d.i_5v !== undefined && d.i_5v !== null) ? Number(d.i_5v) : 0.0;
-    const w5 = v5 * i5;
-    rail5vVolts.textContent = v5.toFixed(2);
-    rail5vAmps.textContent = i5.toFixed(2);
-    rail5vWatts.textContent = w5.toFixed(1);
-
-    const v3 = (d.v_3v3 !== undefined && d.v_3v3 !== null) ? Number(d.v_3v3) : 0.0;
-    const i3 = (d.i_3v3 !== undefined && d.i_3v3 !== null) ? Number(d.i_3v3) : 0.0;
-    const w3 = v3 * i3;
-    rail3v3Volts.textContent = v3.toFixed(2);
-    rail3v3Amps.textContent = i3.toFixed(2);
-    rail3v3Watts.textContent = w3.toFixed(1);
-
-    // Composite Power & Multi-Rail Allocation Bar
-    const totalW = w12 + w5 + w3;
-    const valTotalPower = document.getElementById('valTotalPower');
-    if (valTotalPower) valTotalPower.textContent = totalW.toFixed(1);
-
-    const splitBar12v = document.getElementById('splitBar12v');
-    const splitBar5v = document.getElementById('splitBar5v');
-    const splitBar3v3 = document.getElementById('splitBar3v3');
-    const pctRail12v = document.getElementById('pctRail12v');
-    const pctRail5v = document.getElementById('pctRail5v');
-    const pctRail3v3 = document.getElementById('pctRail3v3');
-
-    if (splitBar12v && splitBar5v && splitBar3v3) {
-      if (totalW > 0.05) {
-        const p12 = Math.min(100, Math.max(0, Math.round((w12 / totalW) * 100)));
-        const p5 = Math.min(100 - p12, Math.max(0, Math.round((w5 / totalW) * 100)));
-        const p3 = Math.max(0, 100 - p12 - p5);
-        splitBar12v.style.width = p12 + '%';
-        splitBar5v.style.width = p5 + '%';
-        splitBar3v3.style.width = p3 + '%';
-        if (pctRail12v) pctRail12v.textContent = p12 + '%';
-        if (pctRail5v) pctRail5v.textContent = p5 + '%';
-        if (pctRail3v3) pctRail3v3.textContent = p3 + '%';
-      } else {
-        splitBar12v.style.width = '0%';
-        splitBar5v.style.width = '0%';
-        splitBar3v3.style.width = '0%';
-        if (pctRail12v) pctRail12v.textContent = '0%';
-        if (pctRail5v) pctRail5v.textContent = '0%';
-        if (pctRail3v3) pctRail3v3.textContent = '0%';
-      }
+    if (!isOnline) {
+      renderOfflineState(d);
+      return;
     }
 
-    const chipPowerStatus = document.getElementById('chipPowerStatus');
-    if (chipPowerStatus) {
-      if (!d.pson_active || totalW < 0.05) {
-        chipPowerStatus.textContent = 'RAILS ISOLATED';
-        chipPowerStatus.className = 'power-efficiency-chip off';
-      } else {
-        chipPowerStatus.textContent = 'ACTIVE MONITORING';
-        chipPowerStatus.className = 'power-efficiency-chip';
-      }
-    }
-
-    // 8. Heartbeat Timestamp
-    if (d.created_at) {
-      lastHeartbeatTime.textContent = new Date(d.created_at).toLocaleTimeString();
-    }
-
-    // 9. Append point to charts
-    appendChartPoints(d);
+    renderLiveTelemetry(d);
   } catch (err) {
     console.error('[POLL_ERROR]', err);
   }
+}
+
+function renderOfflineState(d) {
+  // 1. Hero KPI Ribbon
+  if (heroHeading) {
+    heroHeading.textContent = 'ESP32 NOT CONNECTED';
+    heroHeading.className = 'hero-heading text-offline';
+  }
+  if (mainStateChip) {
+    mainStateChip.className = 'status-chip offline';
+    mainStateChip.textContent = 'HARDWARE OFFLINE';
+  }
+  const liveDot = document.querySelector('.kpi-live-dot');
+  if (liveDot) {
+    liveDot.className = 'kpi-live-dot offline';
+  }
+  if (heroSub) {
+    heroSub.textContent = 'Hardware telemetry stream offline. Connect ESP32 controller to 5VSB standby power and Wi-Fi to resume monitoring.';
+  }
+  if (lastHeartbeatTime) {
+    if (d && d.created_at) {
+      const rawTime = String(d.created_at).trim();
+      const timeStr = new Date(rawTime.endsWith('Z') ? rawTime : rawTime + 'Z').toLocaleTimeString();
+      lastHeartbeatTime.textContent = `Offline (Last: ${timeStr})`;
+    } else {
+      lastHeartbeatTime.textContent = 'NOT CONNECTED';
+    }
+  }
+
+  // 2. Transformer Core Hotspot (T1)
+  readoutCoreTemp.textContent = '0.0';
+  arcCoreTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE;
+  arcCoreTemp.style.stroke = 'var(--border-subtle)';
+  tagCoreStatus.textContent = 'NOT CONNECTED';
+  tagCoreStatus.className = 'mono font-bold text-dim';
+  tagCoreStatus.style.color = 'var(--text-dim)';
+
+  // 3. Cooling Airflow Inlet (T2)
+  readoutInletTemp.textContent = '0.0';
+  arcInletTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE;
+  readoutDeltaT.textContent = '--';
+  const elDelta = document.getElementById('valThermalDelta');
+  if (elDelta) elDelta.textContent = '--';
+
+  // 4. Predictive Horizon (Tp)
+  readoutPredTemp.textContent = '0.0';
+  arcPredTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE;
+  readoutRateOfRise.textContent = '+0.00 °C/s';
+
+  // 5. Active Cooling Fan Modulation
+  readoutFanSpeed.textContent = '0 RPM';
+  arcFanSpeed.style.strokeDashoffset = GAUGE_CIRCUMFERENCE;
+  if (readoutFanMode) {
+    readoutFanMode.textContent = 'OFFLINE';
+    readoutFanMode.className = 'tag-status-normal text-dim';
+  }
+  if (readoutFanDuty) {
+    readoutFanDuty.textContent = '(0%)';
+  }
+  animatedFanSvg.classList.remove('spinning');
+
+  // 6. Master Power Switch
+  if (chkMasterPowerToggle) chkMasterPowerToggle.checked = false;
+  ctrlPowerStatusTag.className = 'power-status-tag offline';
+  ctrlPowerStatusTag.textContent = 'OFFLINE';
+  btnPowerCutoff.disabled = true;
+  btnPowerCutoff.style.opacity = '0.5';
+  if (lblPowerStateTitle) lblPowerStateTitle.textContent = 'Hardware Disconnected';
+  if (lblPowerStateSub) lblPowerStateSub.textContent = 'Connect ESP32 hardware to enable power rail control.';
+
+  // 7. Health & IEEE Prognostics
+  if (healthDot) healthDot.className = 'health-dot grey';
+  if (healthStatusText) healthStatusText.textContent = 'NOT CONNECTED';
+  if (valHealthIndex) valHealthIndex.textContent = '--';
+  if (barHealthIndex) {
+    barHealthIndex.style.width = '0%';
+    barHealthIndex.style.background = 'var(--border-subtle)';
+  }
+  if (badgeHealthClassification) {
+    badgeHealthClassification.textContent = 'NOT CONNECTED';
+    badgeHealthClassification.style.backgroundColor = 'rgba(113, 113, 122, 0.15)';
+    badgeHealthClassification.style.color = 'var(--text-dim)';
+    badgeHealthClassification.style.borderColor = 'rgba(113, 113, 122, 0.3)';
+  }
+  if (textHealthAdvisory) {
+    textHealthAdvisory.textContent = 'ESP32 controller disconnected. Standby power or Wi-Fi gateway unreachable.';
+  }
+  if (valHotspotEstimate) valHotspotEstimate.textContent = '--';
+  if (valArrheniusFactor) valArrheniusFactor.textContent = '--';
+
+  // 8. Power Rails Meters
+  rail12vVolts.textContent = '0.00';
+  rail12vAmps.textContent = '0.00';
+  rail12vWatts.textContent = '0.0';
+  rail5vVolts.textContent = '0.00';
+  rail5vAmps.textContent = '0.00';
+  rail5vWatts.textContent = '0.0';
+  rail3v3Volts.textContent = '0.00';
+  rail3v3Amps.textContent = '0.00';
+  rail3v3Watts.textContent = '0.0';
+
+  const valTotalPower = document.getElementById('valTotalPower');
+  if (valTotalPower) valTotalPower.textContent = '0.0';
+
+  const splitBar12v = document.getElementById('splitBar12v');
+  const splitBar5v = document.getElementById('splitBar5v');
+  const splitBar3v3 = document.getElementById('splitBar3v3');
+  if (splitBar12v) splitBar12v.style.width = '0%';
+  if (splitBar5v) splitBar5v.style.width = '0%';
+  if (splitBar3v3) splitBar3v3.style.width = '0%';
+
+  const pctRail12v = document.getElementById('pctRail12v');
+  const pctRail5v = document.getElementById('pctRail5v');
+  const pctRail3v3 = document.getElementById('pctRail3v3');
+  if (pctRail12v) pctRail12v.textContent = '0%';
+  if (pctRail5v) pctRail5v.textContent = '0%';
+  if (pctRail3v3) pctRail3v3.textContent = '0%';
+
+  const chipPowerStatus = document.getElementById('chipPowerStatus');
+  if (chipPowerStatus) {
+    chipPowerStatus.textContent = 'NOT CONNECTED';
+    chipPowerStatus.className = 'power-efficiency-chip off';
+  }
+
+  // 9. Fan Curve Live Dot
+  updateFanCurveDot(0, 0);
+}
+
+function renderLiveTelemetry(d) {
+  const liveDot = document.querySelector('.kpi-live-dot');
+  if (liveDot) {
+    liveDot.className = 'kpi-live-dot';
+  }
+
+  // 1. Update Transformer Core Hotspot (T1)
+  readoutCoreTemp.textContent = d.t_core.toFixed(1);
+  const corePct = Math.min(1, Math.max(0, (d.t_core - 20) / 50));
+  arcCoreTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - corePct);
+
+  const tripLimit = parseFloat(inputCoreTripLimit ? inputCoreTripLimit.value : 65.0);
+  if (d.t_core === 0.0) {
+    arcCoreTemp.style.stroke = 'var(--border-subtle)';
+    tagCoreStatus.textContent = 'DISCONNECTED';
+    tagCoreStatus.className = 'mono font-bold text-dim';
+    tagCoreStatus.style.color = 'var(--text-dim)';
+  } else if (d.t_core >= tripLimit) {
+    arcCoreTemp.style.stroke = 'var(--color-rose)';
+    tagCoreStatus.textContent = 'FAULT TRIP';
+    tagCoreStatus.className = 'mono font-bold text-danger';
+  } else if (d.t_core >= tripLimit - 10.0) {
+    arcCoreTemp.style.stroke = 'var(--color-amber)';
+    tagCoreStatus.textContent = 'ELEVATED';
+    tagCoreStatus.className = 'mono font-bold';
+    tagCoreStatus.style.color = 'var(--color-amber)';
+  } else {
+    arcCoreTemp.style.stroke = 'var(--color-emerald)';
+    tagCoreStatus.textContent = 'NOMINAL';
+    tagCoreStatus.className = 'tag-status-normal';
+    tagCoreStatus.style.color = '';
+  }
+
+  // 2. Update Cooling Airflow Inlet (T2)
+  readoutInletTemp.textContent = d.t_inlet.toFixed(1);
+  const inletPct = (d.t_inlet > 0.0) ? Math.min(1, Math.max(0, (d.t_inlet - 15) / 35)) : 0;
+  arcInletTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - inletPct);
+  if (d.t_core > 0.0 && d.t_inlet > 0.0) {
+    readoutDeltaT.textContent = (d.t_core - d.t_inlet).toFixed(1) + ' °C';
+    const elDelta = document.getElementById('valThermalDelta');
+    if (elDelta) elDelta.textContent = (d.t_core - d.t_inlet >= 0 ? '+' : '') + (d.t_core - d.t_inlet).toFixed(1);
+  } else {
+    readoutDeltaT.textContent = '--';
+    const elDelta = document.getElementById('valThermalDelta');
+    if (elDelta) elDelta.textContent = '--';
+  }
+
+  // 3. Update Predictive Horizon (Tp)
+  readoutPredTemp.textContent = d.t_predicted.toFixed(1);
+  const predPct = (d.t_predicted > 0.0) ? Math.min(1, Math.max(0, (d.t_predicted - 20) / 50)) : 0;
+  arcPredTemp.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - predPct);
+  readoutRateOfRise.textContent = (d.rate_of_rise >= 0 ? '+' : '') + d.rate_of_rise.toFixed(2) + ' °C/s';
+
+  // 4. Update Active Fan Modulation (Piecewise PWM Curve matching firmware & RPM estimation)
+  let fanDuty = 0;
+  if (d.fan_speed !== undefined && d.fan_speed !== null) {
+    fanDuty = Number(d.fan_speed);
+  } else if (d.pson_active && d.t_core > 0.0) {
+    if (d.t_core < 35.0) fanDuty = 30; // 30% silent baseline
+    else if (d.t_core < 45.0) fanDuty = 50;
+    else if (d.t_core < 55.0) fanDuty = 75;
+    else fanDuty = 100;
+  }
+  const fanPct = Math.min(1, Math.max(0, fanDuty / 100));
+  arcFanSpeed.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - fanPct);
+  
+  // Industrial cooling fan reaches ~3600 RPM at 100% duty cycle
+  const fanRpm = Math.round(fanPct * 3600);
+
+  if (fanDuty > 0 && d.pson_active) {
+    readoutFanSpeed.textContent = `${fanRpm} RPM`;
+    animatedFanSvg.classList.add('spinning');
+  } else {
+    readoutFanSpeed.textContent = '0 RPM';
+    animatedFanSvg.classList.remove('spinning');
+  }
+
+  if (readoutFanDuty) {
+    readoutFanDuty.textContent = `(${fanDuty}%)`;
+  }
+  if (readoutFanMode) {
+    readoutFanMode.textContent = (d.fan_auto === false) ? 'MANUAL' : 'AUTO-PID';
+    readoutFanMode.className = 'tag-status-normal';
+  }
+
+  // 5. Update Master Power Switch & State Display
+  if (chkMasterPowerToggle) {
+    chkMasterPowerToggle.checked = Boolean(d.pson_active);
+  }
+  btnPowerCutoff.disabled = false;
+  btnPowerCutoff.style.opacity = '1';
+
+  if (d.pson_active) {
+    mainStateChip.className = 'status-chip';
+    mainStateChip.textContent = 'MAIN OUTPUT ENERGIZED';
+    ctrlPowerStatusTag.className = 'power-status-tag';
+    ctrlPowerStatusTag.textContent = 'ACTIVE [ENERGIZED]';
+    if (lblPowerStateTitle) lblPowerStateTitle.textContent = 'Main Output Energized';
+    if (lblPowerStateSub) lblPowerStateSub.textContent = 'Transformer main rails are active and delivering power to the load.';
+  } else {
+    mainStateChip.className = 'status-chip off';
+    mainStateChip.textContent = 'MAIN RAILS ISOLATED';
+    ctrlPowerStatusTag.className = 'power-status-tag off';
+    ctrlPowerStatusTag.textContent = 'ISOLATED [DE-ENERGIZED]';
+    if (lblPowerStateTitle) lblPowerStateTitle.textContent = 'Main Output Isolated';
+    if (lblPowerStateSub) lblPowerStateSub.textContent = 'Transformer output rails are safely de-energized.';
+  }
+
+  // 6. System Health Indicator
+  if (d.t_core >= tripLimit || (d.fault_code && d.fault_code > 0)) {
+    healthDot.className = 'health-dot red';
+    healthStatusText.textContent = 'SUPERVISORY TRIP';
+    if (heroHeading) {
+      heroHeading.textContent = 'SUPERVISORY TRIP';
+      heroHeading.className = 'hero-heading text-danger';
+    }
+    if (heroSub) heroSub.textContent = 'Hardware safety trip latched — main output rails isolated.';
+  } else {
+    healthDot.className = 'health-dot';
+    healthStatusText.textContent = 'SYSTEM NORMAL';
+    if (heroHeading) {
+      heroHeading.textContent = 'SYSTEM NORMAL';
+      heroHeading.className = 'hero-heading';
+    }
+    if (heroSub) heroSub.textContent = 'Continuous multi-rail telemetry and dual overtemperature supervision active.';
+  }
+
+  // 7. Predictive Health & IEEE Std C57.91 Arrhenius Prognostics
+  const deltaT = d.t_core - d.t_inlet;
+  const tHst = d.t_core + 0.08 * Math.max(0, deltaT) + 2.5; // Virtual Winding Hotspot (~ +4.2°C gradient)
+  // IEEE Std C57.91 Arrhenius Aging Acceleration Factor (relative to 110°C / 383.15 K standard reference)
+  const fAa = Math.exp((15000 / 383.15) - (15000 / (tHst + 273.15)));
+
+  // Composite Transformer Health Index HI (0 - 100%)
+  const penThermal = Math.max(0, (d.t_core - 45) * 1.4);
+  const penAging = Math.min(20, fAa * 200);
+  const penTrip = (d.pson_active === 0 || (d.fault_code && d.fault_code > 0)) ? 15 : 0;
+  const healthIndex = Math.max(0, Math.min(100, 100 - penThermal - penAging - penTrip));
+
+  if (valHealthIndex) valHealthIndex.textContent = healthIndex.toFixed(1);
+  if (barHealthIndex) barHealthIndex.style.width = healthIndex.toFixed(1) + '%';
+  if (valHotspotEstimate) valHotspotEstimate.textContent = tHst.toFixed(1);
+  if (valArrheniusFactor) valArrheniusFactor.textContent = fAa < 0.001 ? '< 0.001' : fAa.toFixed(3);
+  if (valThermalDelta) valThermalDelta.textContent = (deltaT >= 0 ? '+' : '') + deltaT.toFixed(1);
+
+  if (badgeHealthClassification && barHealthIndex && textHealthAdvisory) {
+    if (healthIndex >= 90) {
+      badgeHealthClassification.textContent = 'OPTIMAL';
+      badgeHealthClassification.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
+      badgeHealthClassification.style.color = 'var(--color-emerald)';
+      badgeHealthClassification.style.borderColor = 'rgba(16, 185, 129, 0.3)';
+      barHealthIndex.style.background = 'var(--color-emerald)';
+      textHealthAdvisory.textContent = 'Thermal margin optimal — Class B endurance verified.';
+    } else if (healthIndex >= 75) {
+      badgeHealthClassification.textContent = 'MODERATE';
+      badgeHealthClassification.style.backgroundColor = 'rgba(6, 182, 212, 0.15)';
+      badgeHealthClassification.style.color = 'var(--color-cyan)';
+      badgeHealthClassification.style.borderColor = 'rgba(6, 182, 212, 0.3)';
+      barHealthIndex.style.background = 'var(--color-cyan)';
+      textHealthAdvisory.textContent = 'Moderate thermal rise — dynamic cooling active.';
+    } else if (healthIndex >= 55) {
+      badgeHealthClassification.textContent = 'DEGRADED';
+      badgeHealthClassification.style.backgroundColor = 'rgba(245, 158, 11, 0.15)';
+      badgeHealthClassification.style.color = 'var(--color-amber)';
+      badgeHealthClassification.style.borderColor = 'rgba(245, 158, 11, 0.3)';
+      barHealthIndex.style.background = 'var(--color-amber)';
+      textHealthAdvisory.textContent = 'Elevated core temperature — accelerated aging advisory.';
+    } else {
+      badgeHealthClassification.textContent = 'CRITICAL TRIP';
+      badgeHealthClassification.style.backgroundColor = 'rgba(244, 63, 94, 0.15)';
+      badgeHealthClassification.style.color = 'var(--color-rose)';
+      badgeHealthClassification.style.borderColor = 'rgba(244, 63, 94, 0.3)';
+      barHealthIndex.style.background = 'var(--color-rose)';
+      textHealthAdvisory.textContent = 'Overtemperature lockout active — main load rails isolated.';
+    }
+  }
+
+  // 7b. Sound Industrial Safety Chime on trip transition
+  const isTripped = (d.t_core >= tripLimit || (d.fault_code && d.fault_code > 0) || d.pson_active === 0);
+  if (isTripped && !prevTripState) {
+    playSafetyChime();
+  }
+  prevTripState = isTripped;
+
+  // 7c. Update Firmware Fan Piecewise Curve Visualizer
+  updateFanCurveDot(d.t_core, fanDuty);
+
+  // 8. Power Rails Meters (Strict Numeric Extraction to respect intentional 0.0 values)
+  const v12 = (d.v_12v !== undefined && d.v_12v !== null) ? Number(d.v_12v) : 0.0;
+  const i12 = (d.i_12v !== undefined && d.i_12v !== null) ? Number(d.i_12v) : 0.0;
+  const w12 = v12 * i12;
+  rail12vVolts.textContent = v12.toFixed(2);
+  rail12vAmps.textContent = i12.toFixed(2);
+  rail12vWatts.textContent = w12.toFixed(1);
+
+  const v5 = (d.v_5v !== undefined && d.v_5v !== null) ? Number(d.v_5v) : 0.0;
+  const i5 = (d.i_5v !== undefined && d.i_5v !== null) ? Number(d.i_5v) : 0.0;
+  const w5 = v5 * i5;
+  rail5vVolts.textContent = v5.toFixed(2);
+  rail5vAmps.textContent = i5.toFixed(2);
+  rail5vWatts.textContent = w5.toFixed(1);
+
+  const v3 = (d.v_3v3 !== undefined && d.v_3v3 !== null) ? Number(d.v_3v3) : 0.0;
+  const i3 = (d.i_3v3 !== undefined && d.i_3v3 !== null) ? Number(d.i_3v3) : 0.0;
+  const w3 = v3 * i3;
+  rail3v3Volts.textContent = v3.toFixed(2);
+  rail3v3Amps.textContent = i3.toFixed(2);
+  rail3v3Watts.textContent = w3.toFixed(1);
+
+  // Composite Power & Multi-Rail Allocation Bar
+  const totalW = w12 + w5 + w3;
+  const valTotalPower = document.getElementById('valTotalPower');
+  if (valTotalPower) valTotalPower.textContent = totalW.toFixed(1);
+
+  const splitBar12v = document.getElementById('splitBar12v');
+  const splitBar5v = document.getElementById('splitBar5v');
+  const splitBar3v3 = document.getElementById('splitBar3v3');
+  const pctRail12v = document.getElementById('pctRail12v');
+  const pctRail5v = document.getElementById('pctRail5v');
+  const pctRail3v3 = document.getElementById('pctRail3v3');
+
+  if (splitBar12v && splitBar5v && splitBar3v3) {
+    if (totalW > 0.05) {
+      const p12 = Math.min(100, Math.max(0, Math.round((w12 / totalW) * 100)));
+      const p5 = Math.min(100 - p12, Math.max(0, Math.round((w5 / totalW) * 100)));
+      const p3 = Math.max(0, 100 - p12 - p5);
+      splitBar12v.style.width = p12 + '%';
+      splitBar5v.style.width = p5 + '%';
+      splitBar3v3.style.width = p3 + '%';
+      if (pctRail12v) pctRail12v.textContent = p12 + '%';
+      if (pctRail5v) pctRail5v.textContent = p5 + '%';
+      if (pctRail3v3) pctRail3v3.textContent = p3 + '%';
+    } else {
+      splitBar12v.style.width = '0%';
+      splitBar5v.style.width = '0%';
+      splitBar3v3.style.width = '0%';
+      if (pctRail12v) pctRail12v.textContent = '0%';
+      if (pctRail5v) pctRail5v.textContent = '0%';
+      if (pctRail3v3) pctRail3v3.textContent = '0%';
+    }
+  }
+
+  const chipPowerStatus = document.getElementById('chipPowerStatus');
+  if (chipPowerStatus) {
+    if (!d.pson_active || totalW < 0.05) {
+      chipPowerStatus.textContent = 'RAILS ISOLATED';
+      chipPowerStatus.className = 'power-efficiency-chip off';
+    } else {
+      chipPowerStatus.textContent = 'ACTIVE MONITORING';
+      chipPowerStatus.className = 'power-efficiency-chip';
+    }
+  }
+
+  // 8. Heartbeat Timestamp
+  if (d.created_at) {
+    const rawTime = String(d.created_at).trim();
+    lastHeartbeatTime.textContent = new Date(rawTime.endsWith('Z') ? rawTime : rawTime + 'Z').toLocaleTimeString();
+  }
+
+  // 9. Append point to charts
+  appendChartPoints(d);
 }
 
 // ==========================================================
@@ -1154,7 +1324,9 @@ function setupControlListeners() {
 
   if (sliderFanSpeed) {
     sliderFanSpeed.addEventListener('input', (e) => {
-      lblFanSpeedVal.textContent = e.target.value + '%';
+      const val = parseInt(e.target.value, 10);
+      const rpm = Math.round((val / 100) * 3600);
+      lblFanSpeedVal.textContent = `${val}% (${rpm} RPM)`;
     });
   }
 

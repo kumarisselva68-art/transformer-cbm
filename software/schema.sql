@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS telemetry (
     i_3v3 REAL DEFAULT 0.0,
     pson_active INTEGER NOT NULL DEFAULT 1,
     fault_code INTEGER DEFAULT 0,
+    fan_speed INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 

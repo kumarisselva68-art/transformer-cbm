@@ -788,6 +788,7 @@ void syncWithCloudflareEdge() {
   doc["i_3v3"]         = round(telemetry.i_3v3 * 100.0f) / 100.0f;
   doc["pson_active"]   = telemetry.pson_active ? 1 : 0;
   doc["fault_code"]    = telemetry.fault_code;
+  doc["fan_speed"]     = fanDutyPercent;
 
   String jsonPayload;
   serializeJson(doc, jsonPayload);

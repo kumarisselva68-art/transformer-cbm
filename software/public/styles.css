@@ -1074,6 +1074,33 @@ html[data-theme="light"] .icon-moon { display: block; }
   border-color: rgba(244, 63, 94, 0.3);
 }
 
+.status-chip.offline {
+  background-color: rgba(113, 113, 122, 0.15);
+  color: var(--text-dim);
+  border-color: rgba(113, 113, 122, 0.3);
+}
+
+.kpi-live-dot.offline {
+  background-color: var(--text-dim);
+  box-shadow: none;
+  animation: none;
+}
+
+.health-dot.grey {
+  background-color: var(--text-dim);
+  box-shadow: none;
+}
+
+.power-status-tag.offline {
+  background-color: rgba(113, 113, 122, 0.15);
+  color: var(--text-dim);
+  border-color: rgba(113, 113, 122, 0.3);
+}
+
+.text-offline {
+  color: var(--text-dim) !important;
+}
+
 .heartbeat-meta {
   font-size: 0.76rem;
   color: var(--text-dim);
@@ -1229,9 +1256,10 @@ html[data-theme="light"] .icon-moon { display: block; }
 
 .radial-num-sm {
   font-family: var(--font-mono);
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   font-weight: 800;
   margin-top: 4px;
+  white-space: nowrap;
 }
 
 .animated-fan-svg {
