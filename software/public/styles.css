@@ -595,6 +595,7 @@ html[data-theme="light"] .landing-nav-header {
   padding: 16px;
   display: flex;
   flex-direction: column;
+  justify-content: center;
 }
 
 .member-role {

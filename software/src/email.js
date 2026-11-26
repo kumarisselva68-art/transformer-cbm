@@ -193,7 +193,7 @@ export async function sendBrevoAlert(env, { subject, title, incidentType, detail
           </div>
         </div>
         <div class="footer">
-          Autonomous Supervisory Watchdog • Rajalakshmi Institute of Technology (ECE)<br>
+          Autonomous Supervisory Watchdog • R.M.D. Engineering College (ECE)<br>
           Automated Transactional Dispatch via Brevo &amp; Cloudflare Edge
         </div>
       </div>
