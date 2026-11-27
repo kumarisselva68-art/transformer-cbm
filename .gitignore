@@ -6,6 +6,7 @@ software/.wrangler/
 dist/
 documentation/bin/
 *.exe
+*.zip
 
 # Environment Secrets
 .env
