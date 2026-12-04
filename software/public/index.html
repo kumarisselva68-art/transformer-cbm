@@ -2,7 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Transformer CBM | Predictive Thermal Management Platform</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -32,6 +32,10 @@
       <!-- Activity / Trend -->
       <g id="icon-activity">
         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <!-- Pulse / Heartbeat -->
+      <g id="icon-pulse">
+        <path d="M22 12h-4l-3 9L9 3l-3 9H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       </g>
       <!-- Gauge -->
       <g id="icon-gauge">
@@ -609,10 +613,14 @@
             </div>
 
             <!-- Master Toggle Interface Box -->
-            <div class="master-power-card">
+            <div class="master-power-card" id="masterPowerCard">
               <div class="power-state-info">
                 <span class="power-state-title" id="lblPowerStateTitle">Main Output Energized</span>
                 <p class="power-state-sub" id="lblPowerStateSub">Transformer main rails are active and delivering power to the load.</p>
+                <div id="powerSyncBadge" class="inline-sync-badge hidden">
+                  <span class="sync-spinner-sm"></span>
+                  <span id="powerSyncText">Syncing with ESP32 (3.0s)...</span>
+                </div>
               </div>
 
               <div class="power-toggle-action">
@@ -752,7 +760,6 @@
                 </div>
               </button>
             </div>
-          </div>
           </div>
 
           <!-- Card: Emergency Cutoff & Fault Reset -->
@@ -1087,38 +1094,38 @@
                 </div>
 
                 <!-- Recipient Email Configuration -->
-                <div class="setting-input-card" style="margin-top: 16px; padding: 14px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: 10px;">
-                  <div class="setting-text-wrap" style="margin-bottom: 10px;">
+                <div class="setting-input-card notif-input-card">
+                  <div class="setting-text-wrap notif-field-head">
                     <span class="setting-title">Alert Notification Recipient Email</span>
                     <p class="setting-desc">All incident dispatches and watchdog alerts are delivered to this address. Defaults to your authenticated Google account.</p>
                   </div>
-                  <div class="user-input-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                    <input type="email" id="inputRecipientEmail" class="form-input" placeholder="recipient@gmail.com" style="flex: 1; min-width: 220px;">
-                    <button type="button" id="btnUseMyEmail" class="btn-secondary-outline" title="Use current logged-in Google email" style="white-space: nowrap; height: 38px;">Use Logged-in Email</button>
+                  <div class="user-input-row notif-input-row">
+                    <input type="email" id="inputRecipientEmail" class="form-input" placeholder="recipient@gmail.com">
+                    <button type="button" id="btnUseMyEmail" class="btn-secondary-outline btn-email-use" title="Use current logged-in Google email">Use Logged-in Email</button>
                   </div>
                 </div>
 
                 <!-- Brevo API Key & Sender Configuration -->
-                <div class="setting-input-card" style="margin-top: 12px; padding: 14px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: 10px;">
-                  <div class="setting-text-wrap" style="margin-bottom: 10px;">
+                <div class="setting-input-card notif-input-card">
+                  <div class="setting-text-wrap notif-field-head">
                     <span class="setting-title">Brevo Transactional API Key &amp; Sender (Optional)</span>
                     <p class="setting-desc">Provide or update your Brevo API key (starts with <code>xkeysib-</code>) and verified sender email directly.</p>
                   </div>
-                  <div class="user-input-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                    <input type="password" id="inputBrevoApiKey" class="form-input" placeholder="Brevo API Key (xkeysib-...)" style="flex: 1; min-width: 220px;" autocomplete="off">
-                    <input type="email" id="inputBrevoSenderEmail" class="form-input" placeholder="Sender Email (e.g. alerts@domain.com)" style="flex: 1; min-width: 200px;">
+                  <div class="user-input-row notif-input-row">
+                    <input type="password" id="inputBrevoApiKey" class="form-input" placeholder="Brevo API Key (xkeysib-...)" autocomplete="off">
+                    <input type="email" id="inputBrevoSenderEmail" class="form-input" placeholder="Sender Email (e.g. alerts@domain.com)">
                   </div>
                 </div>
 
-                <div class="settings-action-bar" style="display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; align-items: center;">
+                <div class="settings-action-bar notif-actions-bar">
                   <button id="btnSaveNotifications" class="btn-primary-sm">Save Notification Preferences</button>
-                  <button id="btnSendTestEmail" class="btn-secondary-outline" style="height: 36px; display: inline-flex; align-items: center; gap: 6px;">
-                    <svg viewBox="0 0 24 24" style="width: 15px; height: 15px; fill: currentColor;"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                  <button id="btnSendTestEmail" class="btn-secondary-outline btn-test-email">
+                    <svg viewBox="0 0 24 24" class="btn-svg-sm" style="fill: currentColor;"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
                     <span>Send Test Email</span>
                   </button>
                 </div>
 
-                <div class="watchdog-meta-bar" style="margin-top: 14px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
+                <div class="watchdog-meta-bar notif-meta-bar">
                   <span>Active Notification Recipient: <strong class="mono" id="lblActiveRecipient">--</strong></span>
                 </div>
               </div>
@@ -1401,6 +1408,28 @@
       <div class="modal-actions" style="margin-top: 18px;">
         <button type="button" class="btn-modal-cancel" id="btnCloseShortcuts">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ==================== HARDWARE SYNC COUNTDOWN BANNER ==================== -->
+  <div id="hwSyncBanner" class="hw-sync-banner hidden" role="status" aria-live="polite">
+    <div class="hw-sync-inner">
+      <div class="hw-sync-ring-wrap">
+        <svg class="hw-sync-ring-svg" viewBox="0 0 36 36">
+          <circle class="hw-sync-ring-track" cx="18" cy="18" r="15"></circle>
+          <circle id="hwSyncRingProgress" class="hw-sync-ring-progress" cx="18" cy="18" r="15"></circle>
+        </svg>
+        <svg id="hwSyncCheckIcon" class="hw-sync-check hidden" viewBox="0 0 24 24"><use href="#icon-check"/></svg>
+        <span id="hwSyncCountdown" class="hw-sync-countdown mono">3s</span>
+      </div>
+      <div class="hw-sync-copy">
+        <span id="hwSyncTitle" class="hw-sync-title">Syncing with ESP32 Hardware</span>
+        <span id="hwSyncSubtitle" class="hw-sync-subtitle">Waiting for next 3s telemetry check-in...</span>
+      </div>
+      <span id="hwSyncElapsed" class="hw-sync-timer mono">3.0s</span>
+    </div>
+    <div class="hw-sync-bar-track">
+      <div id="hwSyncBarFill" class="hw-sync-bar-fill"></div>
     </div>
   </div>
 

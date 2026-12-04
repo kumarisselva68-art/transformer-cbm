@@ -13,6 +13,10 @@ let masterThermalChart = null;
 let railsChart = null;
 let currentTheme = localStorage.getItem('cbm_theme') || 'light';
 let activeDiagramName = '07_master_hardware_circuit_schematic.svg';
+let lastKnownHardwareOnline = false;
+let lastGoogleNavMobile = null;
+let googleAuthResizeTimer = null;
+let activeHardwareSync = null;
 
 // DOM Elements
 const landingView = document.getElementById('landingView');
@@ -192,6 +196,10 @@ function applyTheme(theme) {
   }
 
   updateDiagramThemeSource();
+
+  if (landingView && !landingView.classList.contains('hidden')) {
+    renderGoogleButtons(true);
+  }
 }
 
 if (btnThemeToggle) {
@@ -311,6 +319,37 @@ function showToast(message, type = 'info', duration = 3500) {
 // 3. GOOGLE IDENTITY SERVICES (OAUTH 2.0)
 // ==========================================================
 
+function renderGoogleButtons(force = false) {
+  if (!(window.google && window.google.accounts)) return;
+  const isMobileNav = window.innerWidth < 640;
+  if (!force && lastGoogleNavMobile === isMobileNav) return;
+  lastGoogleNavMobile = isMobileNav;
+
+  const btnTheme = currentTheme === 'dark' ? 'filled_black' : 'outline';
+
+  const btnContainer = document.getElementById('googleBtnContainer');
+  if (btnContainer) {
+    btnContainer.innerHTML = '';
+    google.accounts.id.renderButton(btnContainer, {
+      theme: btnTheme,
+      size: 'large',
+      width: Math.min(280, Math.max(220, window.innerWidth - 48)),
+      shape: 'pill'
+    });
+  }
+
+  const navBtnContainer = document.getElementById('landingNavGoogleBtn');
+  if (navBtnContainer) {
+    navBtnContainer.innerHTML = '';
+    google.accounts.id.renderButton(navBtnContainer, {
+      theme: btnTheme,
+      type: isMobileNav ? 'icon' : 'standard',
+      size: 'medium',
+      shape: isMobileNav ? 'circle' : 'pill'
+    });
+  }
+}
+
 function initGoogleAuth() {
   if (window.google && window.google.accounts) {
     const clientId = '250848327932-c2rob7h7agcs6db8s7daf1r71fsa5ph4.apps.googleusercontent.com';
@@ -321,28 +360,18 @@ function initGoogleAuth() {
       auto_select: false
     });
 
-    const btnContainer = document.getElementById('googleBtnContainer');
-    if (btnContainer) {
-      google.accounts.id.renderButton(btnContainer, {
-        theme: currentTheme === 'dark' ? 'filled_black' : 'outline',
-        size: 'large',
-        width: 280,
-        shape: 'pill'
-      });
-    }
-
-    const navBtnContainer = document.getElementById('landingNavGoogleBtn');
-    if (navBtnContainer) {
-      google.accounts.id.renderButton(navBtnContainer, {
-        theme: currentTheme === 'dark' ? 'filled_black' : 'outline',
-        size: 'medium',
-        shape: 'pill'
-      });
-    }
+    renderGoogleButtons(true);
   } else {
     setTimeout(initGoogleAuth, 300);
   }
 }
+
+window.addEventListener('resize', () => {
+  if (landingView && !landingView.classList.contains('hidden')) {
+    clearTimeout(googleAuthResizeTimer);
+    googleAuthResizeTimer = setTimeout(() => renderGoogleButtons(false), 180);
+  }
+});
 
 async function handleCredentialResponse(response) {
   if (!response.credential) {
@@ -448,39 +477,44 @@ async function apiFetch(endpoint, options = {}) {
 // 5. NAVIGATION TABS (WITH IMMEDIATE SCROLL RESET)
 // ==========================================================
 
+function switchTab(targetTabId) {
+  const allTabs = document.querySelectorAll('[data-tab]');
+
+  // Update active state across all matching buttons
+  allTabs.forEach(b => {
+    if (b.getAttribute('data-tab') === targetTabId) {
+      b.classList.add('active');
+    } else {
+      b.classList.remove('active');
+    }
+  });
+
+  // Switch Tab Panes
+  document.querySelectorAll('.tab-pane').forEach(pane => {
+    if (pane.id === targetTabId) {
+      pane.classList.add('active');
+    } else {
+      pane.classList.remove('active');
+    }
+  });
+
+  // Scroll to the very top immediately on page/tab change
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  const mainWorkspace = document.querySelector('.main-workspace');
+  if (mainWorkspace) mainWorkspace.scrollTop = 0;
+
+  // Resize charts if tab switched to charts
+  if (targetTabId === 'tab-dashboard' && masterThermalChart) masterThermalChart.resize();
+  if (targetTabId === 'tab-rails' && railsChart) railsChart.resize();
+}
+
 function setupNavigationTabs() {
   const allTabs = document.querySelectorAll('[data-tab]');
-  
+
   allTabs.forEach(btn => {
     btn.addEventListener('click', () => {
       const targetTabId = btn.getAttribute('data-tab');
-
-      // Update active state across all matching buttons
-      allTabs.forEach(b => {
-        if (b.getAttribute('data-tab') === targetTabId) {
-          b.classList.add('active');
-        } else {
-          b.classList.remove('active');
-        }
-      });
-
-      // Switch Tab Panes
-      document.querySelectorAll('.tab-pane').forEach(pane => {
-        if (pane.id === targetTabId) {
-          pane.classList.add('active');
-        } else {
-          pane.classList.remove('active');
-        }
-      });
-
-      // Scroll to the very top immediately on page/tab change!
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      const mainWorkspace = document.querySelector('.main-workspace');
-      if (mainWorkspace) mainWorkspace.scrollTop = 0;
-
-      // Resize charts if tab switched to charts
-      if (targetTabId === 'tab-dashboard' && masterThermalChart) masterThermalChart.resize();
-      if (targetTabId === 'tab-rails' && railsChart) railsChart.resize();
+      switchTab(targetTabId);
     });
   });
 }
@@ -531,10 +565,10 @@ function updateDiagramThemeSource() {
 // 7. REAL-TIME TELEMETRY STREAMING & RADIAL GAUGES
 // ==========================================================
 
-function startPolling() {
+function startPolling(intervalMs = 3000) {
   if (pollTimer) clearInterval(pollTimer);
   pollTelemetry();
-  pollTimer = setInterval(pollTelemetry, 3000); // 3-second loop
+  pollTimer = setInterval(pollTelemetry, intervalMs);
 }
 
 let prevTripState = false;
@@ -543,6 +577,7 @@ async function pollTelemetry() {
   try {
     let d;
     let isOnline = false;
+    let latestCommand = null;
 
     if (demoSimulatorState) {
       isOnline = true;
@@ -582,6 +617,7 @@ async function pollTelemetry() {
       if (!res.ok) return;
       const result = await res.json();
       d = result.data;
+      latestCommand = result.latest_command || null;
 
       if (result.is_online !== undefined) {
         isOnline = Boolean(result.is_online);
@@ -592,6 +628,9 @@ async function pollTelemetry() {
         isOnline = elapsed <= 15;
       }
     }
+
+    lastKnownHardwareOnline = isOnline;
+    checkHardwareSyncStatus(latestCommand, isOnline, d);
 
     if (!isOnline) {
       renderOfflineState(d);
@@ -664,11 +703,11 @@ function renderOfflineState(d) {
   animatedFanSvg.classList.remove('spinning');
 
   // 6. Master Power Switch
-  if (chkMasterPowerToggle) chkMasterPowerToggle.checked = false;
+  if (chkMasterPowerToggle && (!activeHardwareSync || !activeHardwareSync.isPowerSync)) {
+    chkMasterPowerToggle.checked = false;
+  }
   ctrlPowerStatusTag.className = 'power-status-tag offline';
   ctrlPowerStatusTag.textContent = 'OFFLINE';
-  btnPowerCutoff.disabled = true;
-  btnPowerCutoff.style.opacity = '0.5';
   if (lblPowerStateTitle) lblPowerStateTitle.textContent = 'Hardware Disconnected';
   if (lblPowerStateSub) lblPowerStateSub.textContent = 'Connect ESP32 hardware to enable power rail control.';
 
@@ -816,11 +855,9 @@ function renderLiveTelemetry(d) {
   }
 
   // 5. Update Master Power Switch & State Display
-  if (chkMasterPowerToggle) {
+  if (chkMasterPowerToggle && (!activeHardwareSync || !activeHardwareSync.isPowerSync)) {
     chkMasterPowerToggle.checked = Boolean(d.pson_active);
   }
-  btnPowerCutoff.disabled = false;
-  btnPowerCutoff.style.opacity = '1';
 
   if (d.pson_active) {
     mainStateChip.className = 'status-chip';
@@ -1207,7 +1244,282 @@ function appendChartPoints(d) {
 }
 
 // ==========================================================
-// 9. SUPERVISORY CONTROL ACTIONS (MASTER SWITCH & SAFETY WARNING)
+// 9. HARDWARE COMMAND SYNC ENGINE (3s COUNTDOWN & ACK)
+// ==========================================================
+
+const HW_SYNC_RING_CIRCUMFERENCE = 2 * Math.PI * 15; // ~94.25
+
+function getHwSyncEls() {
+  return {
+    banner: document.getElementById('hwSyncBanner'),
+    ring: document.getElementById('hwSyncRingProgress'),
+    checkIcon: document.getElementById('hwSyncCheckIcon'),
+    countdown: document.getElementById('hwSyncCountdown'),
+    title: document.getElementById('hwSyncTitle'),
+    subtitle: document.getElementById('hwSyncSubtitle'),
+    elapsed: document.getElementById('hwSyncElapsed'),
+    barFill: document.getElementById('hwSyncBarFill'),
+    powerBadge: document.getElementById('powerSyncBadge'),
+    powerText: document.getElementById('powerSyncText')
+  };
+}
+
+function clearHardwareSync(restorePolling = true) {
+  if (!activeHardwareSync) return;
+  if (activeHardwareSync.ticker) clearInterval(activeHardwareSync.ticker);
+  if (activeHardwareSync.hideTimer) clearTimeout(activeHardwareSync.hideTimer);
+
+  if (activeHardwareSync.buttonRef) {
+    activeHardwareSync.buttonRef.disabled = false;
+    activeHardwareSync.buttonRef.classList.remove('btn-syncing');
+    if (activeHardwareSync.origButtonHtml !== null) {
+      activeHardwareSync.buttonRef.innerHTML = activeHardwareSync.origButtonHtml;
+    }
+  }
+
+  if (chkMasterPowerToggle) {
+    chkMasterPowerToggle.disabled = false;
+  }
+
+  const els = getHwSyncEls();
+  if (els.banner) {
+    els.banner.classList.add('hidden');
+    els.banner.classList.remove('confirmed', 'offline-queued');
+  }
+  if (els.powerBadge) {
+    els.powerBadge.classList.add('hidden');
+    els.powerBadge.classList.remove('confirmed');
+  }
+
+  activeHardwareSync = null;
+  if (restorePolling && currentUser) {
+    startPolling(3000);
+  }
+}
+
+function completeHardwareSync(outcome, message) {
+  if (!activeHardwareSync) return;
+  if (activeHardwareSync.completed) return;
+  activeHardwareSync.completed = true;
+
+  if (activeHardwareSync.ticker) {
+    clearInterval(activeHardwareSync.ticker);
+    activeHardwareSync.ticker = null;
+  }
+
+  if (activeHardwareSync.buttonRef) {
+    activeHardwareSync.buttonRef.disabled = false;
+    activeHardwareSync.buttonRef.classList.remove('btn-syncing');
+    if (activeHardwareSync.origButtonHtml !== null) {
+      activeHardwareSync.buttonRef.innerHTML = activeHardwareSync.origButtonHtml;
+    }
+  }
+  if (chkMasterPowerToggle) {
+    chkMasterPowerToggle.disabled = false;
+  }
+
+  const els = getHwSyncEls();
+  if (els.banner) {
+    els.banner.classList.remove('hidden', 'confirmed', 'offline-queued');
+    if (outcome === 'confirmed') {
+      els.banner.classList.add('confirmed');
+    } else {
+      els.banner.classList.add('offline-queued');
+    }
+  }
+  if (els.countdown) els.countdown.classList.add('hidden');
+  if (els.checkIcon) {
+    if (outcome === 'confirmed') els.checkIcon.classList.remove('hidden');
+    else els.checkIcon.classList.add('hidden');
+  }
+  if (els.title) {
+    els.title.textContent = outcome === 'confirmed' ? 'Executed on Hardware' : 'Queued on Cloud Edge';
+  }
+  if (els.subtitle) {
+    els.subtitle.textContent = message;
+  }
+  if (els.elapsed) {
+    els.elapsed.textContent = outcome === 'confirmed' ? 'SYNC OK' : 'QUEUED';
+  }
+  if (els.barFill) {
+    els.barFill.style.width = '100%';
+  }
+
+  if (els.powerBadge && activeHardwareSync.isPowerSync) {
+    els.powerBadge.classList.toggle('confirmed', outcome === 'confirmed');
+    if (els.powerText) {
+      els.powerText.textContent = outcome === 'confirmed' ? 'Confirmed on ESP32' : 'Queued (Awaiting ESP32)';
+    }
+  }
+
+  if (currentUser) {
+    startPolling(3000);
+  }
+
+  const syncId = activeHardwareSync.id;
+  activeHardwareSync.hideTimer = setTimeout(() => {
+    if (activeHardwareSync && activeHardwareSync.id === syncId) {
+      clearHardwareSync(false);
+    }
+  }, 1800);
+}
+
+function startHardwareSync({
+  commandId = null,
+  actionType = 'COMMAND',
+  title = 'Syncing with ESP32',
+  subtitle = 'Waiting for next 3s hardware check-in...',
+  buttonRef = null,
+  expectedPson = null,
+  isPowerSync = false,
+  durationMs = 3000
+} = {}) {
+  clearHardwareSync(false);
+
+  const syncId = Date.now() + Math.random();
+  const startTime = Date.now();
+  const origButtonHtml = buttonRef ? buttonRef.innerHTML : null;
+
+  if (buttonRef) {
+    buttonRef.disabled = true;
+    buttonRef.classList.add('btn-syncing');
+    buttonRef.innerHTML = `<span class="sync-spinner-sm"></span><span>Syncing (3.0s)...</span>`;
+  }
+
+  if (isPowerSync && chkMasterPowerToggle) {
+    chkMasterPowerToggle.disabled = true;
+  }
+
+  const els = getHwSyncEls();
+  if (els.banner) {
+    els.banner.classList.remove('hidden', 'confirmed', 'offline-queued');
+  }
+  if (els.checkIcon) els.checkIcon.classList.add('hidden');
+  if (els.countdown) {
+    els.countdown.classList.remove('hidden');
+    els.countdown.textContent = '3s';
+  }
+  if (els.title) els.title.textContent = title;
+  if (els.subtitle) els.subtitle.textContent = subtitle;
+  if (els.elapsed) els.elapsed.textContent = '3.0s';
+  if (els.barFill) els.barFill.style.width = '0%';
+  if (els.ring) els.ring.style.strokeDashoffset = String(HW_SYNC_RING_CIRCUMFERENCE);
+
+  if (isPowerSync && els.powerBadge) {
+    els.powerBadge.classList.remove('hidden', 'confirmed');
+    if (els.powerText) els.powerText.textContent = 'Syncing with ESP32 (3.0s)...';
+  }
+
+  activeHardwareSync = {
+    id: syncId,
+    commandId,
+    actionType,
+    startTime,
+    durationMs,
+    expectedPson,
+    isPowerSync,
+    buttonRef,
+    origButtonHtml,
+    completed: false,
+    ticker: null,
+    hideTimer: null
+  };
+
+  // Switch telemetry polling to 1s while awaiting confirmation
+  if (currentUser && !demoSimulatorState) {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(pollTelemetry, 1000);
+  }
+
+  activeHardwareSync.ticker = setInterval(() => {
+    if (!activeHardwareSync || activeHardwareSync.id !== syncId || activeHardwareSync.completed) return;
+
+    const elapsedMs = Date.now() - startTime;
+    const remainingMs = Math.max(0, durationMs - elapsedMs);
+    const progress = Math.min(1, elapsedMs / durationMs);
+    const secFloat = (remainingMs / 1000).toFixed(1);
+    const secCeil = Math.max(1, Math.ceil(remainingMs / 1000));
+
+    const currentEls = getHwSyncEls();
+    if (currentEls.ring) {
+      currentEls.ring.style.strokeDashoffset = String(HW_SYNC_RING_CIRCUMFERENCE * (1 - progress));
+    }
+    if (currentEls.barFill) {
+      currentEls.barFill.style.width = `${(progress * 100).toFixed(1)}%`;
+    }
+
+    if (remainingMs > 0) {
+      if (currentEls.countdown) currentEls.countdown.textContent = `${secCeil}s`;
+      if (currentEls.elapsed) currentEls.elapsed.textContent = `${secFloat}s`;
+      if (buttonRef) {
+        buttonRef.innerHTML = `<span class="sync-spinner-sm"></span><span>Syncing (${secFloat}s)...</span>`;
+      }
+      if (isPowerSync && currentEls.powerText) {
+        currentEls.powerText.textContent = `Syncing with ESP32 (${secFloat}s)...`;
+      }
+    } else {
+      if (demoSimulatorState) {
+        completeHardwareSync('confirmed', 'Applied in simulation mode');
+        return;
+      }
+
+      if (!lastKnownHardwareOnline) {
+        completeHardwareSync('offline', 'ESP32 offline — will execute on next reconnect');
+        return;
+      }
+
+      // Online hardware may be mid-cycle; wait briefly for next telemetry frame up to 7.5s
+      if (currentEls.countdown) currentEls.countdown.textContent = '...';
+      if (currentEls.elapsed) currentEls.elapsed.textContent = 'WAIT';
+      if (currentEls.subtitle) currentEls.subtitle.textContent = 'Confirming execution from ESP32...';
+      if (buttonRef) {
+        buttonRef.innerHTML = `<span class="sync-spinner-sm"></span><span>Confirming...</span>`;
+      }
+      if (isPowerSync && currentEls.powerText) {
+        currentEls.powerText.textContent = 'Confirming ESP32 response...';
+      }
+
+      if (elapsedMs >= 7500) {
+        completeHardwareSync('offline', 'Command dispatched — awaiting next hardware frame');
+      }
+    }
+  }, 100);
+}
+
+function checkHardwareSyncStatus(latestCommand, isOnline, telemetryData) {
+  if (!activeHardwareSync || activeHardwareSync.completed) return;
+
+  const elapsedMs = Date.now() - activeHardwareSync.startTime;
+
+  if (demoSimulatorState && elapsedMs >= 1400) {
+    completeHardwareSync('confirmed', 'Applied in simulation mode');
+    return;
+  }
+
+  if (
+    latestCommand &&
+    activeHardwareSync.commandId &&
+    Number(latestCommand.id) === Number(activeHardwareSync.commandId) &&
+    latestCommand.status === 'EXECUTED'
+  ) {
+    completeHardwareSync('confirmed', 'Command received & executed by ESP32');
+    return;
+  }
+
+  // Fallback confirmation via telemetry state convergence after minimum 1.2s visual feedback
+  if (
+    isOnline &&
+    telemetryData &&
+    activeHardwareSync.expectedPson !== null &&
+    elapsedMs >= 1200 &&
+    Boolean(telemetryData.pson_active) === Boolean(activeHardwareSync.expectedPson)
+  ) {
+    completeHardwareSync('confirmed', 'State verified by ESP32 telemetry');
+  }
+}
+
+// ==========================================================
+// 9B. SUPERVISORY CONTROL ACTIONS (MASTER SWITCH & SAFETY WARNING)
 // ==========================================================
 
 function setupControlListeners() {
@@ -1215,11 +1527,11 @@ function setupControlListeners() {
   if (chkMasterPowerToggle) {
     chkMasterPowerToggle.addEventListener('click', async (e) => {
       e.preventDefault(); // Pause until user confirms in dialog
+      if (activeHardwareSync && activeHardwareSync.isPowerSync) return;
       const willBeEnergized = !chkMasterPowerToggle.checked;
 
       if (!willBeEnergized) {
         // User is attempting to DE-ENERGIZE (Turn OFF)
-        // Show proper physical safety caution warning
         const confirmed = await showConfirmDialog({
           title: 'De-energize Main Output',
           message: 'Transmit remote supervisory instruction to safely de-energize the transformer main load rails?',
@@ -1253,7 +1565,7 @@ function setupControlListeners() {
   }
 
   // Refined Emergency Stop Cutoff (Hero Button & Control Tab Button)
-  const triggerEmergencyStop = async () => {
+  const triggerEmergencyStop = async (triggerBtn = null) => {
     const confirmed = await showConfirmDialog({
       title: 'Emergency Cutoff Override',
       message: 'Execute an immediate emergency cutoff of all transformer main power rails? This instantly commands the hardware relay to open and isolate the system.',
@@ -1268,8 +1580,18 @@ function setupControlListeners() {
       const res = await apiFetch('/api/control/emergency-stop', { method: 'POST' });
       const data = await res.json();
       if (res.ok) {
-        showToast('EMERGENCY CUTOFF QUEUED: Hardware shutdown signal dispatched to Cloudflare Edge.', 'error', 5000);
-        pollTelemetry();
+        if (chkMasterPowerToggle) chkMasterPowerToggle.checked = false;
+        startHardwareSync({
+          commandId: data.command_id || null,
+          actionType: 'POWER_OFF',
+          title: 'Executing Emergency Cutoff',
+          subtitle: 'Sending immediate PS_ON# trip to ESP32...',
+          buttonRef: triggerBtn,
+          expectedPson: false,
+          isPowerSync: true,
+          durationMs: 3000
+        });
+        showToast('EMERGENCY CUTOFF DISPATCHED: Syncing with ESP32 (~3s).', 'error', 4000);
         loadAlerts();
       } else {
         showToast(`Error: ${data.error}`, 'error');
@@ -1279,8 +1601,8 @@ function setupControlListeners() {
     }
   };
 
-  if (heroBtnTripStop) heroBtnTripStop.addEventListener('click', triggerEmergencyStop);
-  if (btnEmergencyStop) btnEmergencyStop.addEventListener('click', triggerEmergencyStop);
+  if (heroBtnTripStop) heroBtnTripStop.addEventListener('click', (e) => triggerEmergencyStop(e.currentTarget));
+  if (btnEmergencyStop) btnEmergencyStop.addEventListener('click', (e) => triggerEmergencyStop(e.currentTarget));
 
   // Fault Latch Reset
   if (btnResetFaultLatch) {
@@ -1299,9 +1621,16 @@ function setupControlListeners() {
         const res = await apiFetch('/api/control/reset', { method: 'POST' });
         const data = await res.json();
         if (res.ok) {
-          showToast('Supervisory fault reset command dispatched.', 'success');
+          startHardwareSync({
+            commandId: data.command_id || null,
+            actionType: 'RESET_FAULT',
+            title: 'Resetting Fault Latch',
+            subtitle: 'Waiting for ESP32 next 3s sync cycle...',
+            buttonRef: btnResetFaultLatch,
+            durationMs: 3000
+          });
+          showToast('Fault latch reset queued — syncing with hardware (~3s).', 'success');
           loadAlerts();
-          pollTelemetry();
         } else {
           showToast(`Error: ${data.error}`, 'error');
         }
@@ -1319,12 +1648,29 @@ function setupControlListeners() {
       fanSliderWrap.style.opacity = '0.5';
       fanSliderWrap.style.pointerEvents = 'none';
 
-      await apiFetch('/api/control/fan', {
-        method: 'POST',
-        body: JSON.stringify({ mode: 'AUTO' })
-      });
-      readoutFanMode.textContent = 'AUTO-PID';
-      showToast('Cooling mode set to Autonomous Adaptive PID', 'info');
+      try {
+        const res = await apiFetch('/api/control/fan', {
+          method: 'POST',
+          body: JSON.stringify({ mode: 'AUTO' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          readoutFanMode.textContent = 'AUTO-PID';
+          startHardwareSync({
+            commandId: data.command_id || null,
+            actionType: 'SET_FAN',
+            title: 'Setting Fan to Auto-PID',
+            subtitle: 'Waiting for ESP32 next 3s sync cycle...',
+            buttonRef: btnFanModeAuto,
+            durationMs: 3000
+          });
+          showToast('Cooling mode set to Autonomous Adaptive PID (~3s sync)', 'info');
+        } else {
+          showToast(`Error: ${data.error || 'Failed to update fan mode'}`, 'error');
+        }
+      } catch (err) {
+        showToast(`Network Error: ${err.message}`, 'error');
+      }
     });
   }
 
@@ -1349,13 +1695,28 @@ function setupControlListeners() {
   if (btnApplyFan) {
     btnApplyFan.addEventListener('click', async () => {
       const speed = parseInt(sliderFanSpeed.value, 10);
-      const res = await apiFetch('/api/control/fan', {
-        method: 'POST',
-        body: JSON.stringify({ mode: 'MANUAL', speed })
-      });
-      if (res.ok) {
-        showToast(`Manual Fan PWM duty cycle set to ${speed}%`, 'info');
-        loadAlerts();
+      try {
+        const res = await apiFetch('/api/control/fan', {
+          method: 'POST',
+          body: JSON.stringify({ mode: 'MANUAL', speed })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          startHardwareSync({
+            commandId: data.command_id || null,
+            actionType: 'SET_FAN',
+            title: `Setting Fan PWM to ${speed}%`,
+            subtitle: 'Waiting for ESP32 next 3s sync cycle...',
+            buttonRef: btnApplyFan,
+            durationMs: 3000
+          });
+          showToast(`Manual Fan PWM (${speed}%) queued — syncing with hardware (~3s).`, 'info');
+          loadAlerts();
+        } else {
+          showToast(`Error: ${data.error || 'Failed to apply fan speed'}`, 'error');
+        }
+      } catch (err) {
+        showToast(`Network Error: ${err.message}`, 'error');
       }
     });
   }
@@ -1371,10 +1732,22 @@ async function sendPowerCommand(state) {
     const data = await res.json();
     if (!res.ok) {
       showToast(`Command Error: ${data.error || 'Failed to dispatch command'}`, 'error');
+      pollTelemetry();
       return;
     }
 
-    showToast(`Command Queued: Remote ${data.command} registered. The ESP32 will execute on its next check-in cycle.`, 'success');
+    const isEnergizing = state === 'ON';
+    startHardwareSync({
+      commandId: data.command_id || null,
+      actionType: data.command,
+      title: isEnergizing ? 'Energizing Main Output' : 'De-energizing Main Output',
+      subtitle: 'Waiting for ESP32 next 3s sync cycle...',
+      expectedPson: isEnergizing,
+      isPowerSync: true,
+      durationMs: 3000
+    });
+
+    showToast(`Command Queued: Remote ${data.command} registered (~3s hardware sync).`, 'success');
     loadAlerts();
   } catch (err) {
     showToast(`Network Error: ${err.message}`, 'error');
@@ -1701,7 +2074,7 @@ async function loadAlerts() {
     if (!tbody) return;
 
     if (alerts.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No safety incidents logged. Operating within nominal bounds.</td></tr>';
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="4" class="text-center text-muted">No safety incidents logged. Operating within nominal bounds.</td></tr>';
       return;
     }
 
@@ -1712,10 +2085,10 @@ async function loadAlerts() {
 
       return `
         <tr>
-          <td class="mono text-sm">${timeStr}</td>
-          <td><span class="${badgeClass}">${a.incident_type}</span></td>
-          <td class="text-sm">${a.details}</td>
-          <td>${a.email_dispatched ? '<span class="badge-tag badge-info">Sent</span>' : '—'}</td>
+          <td data-label="Timestamp" class="mono text-sm">${timeStr}</td>
+          <td data-label="Classification"><span class="${badgeClass}">${a.incident_type}</span></td>
+          <td data-label="Details" class="text-sm">${a.details}</td>
+          <td data-label="Alert Dispatch">${a.email_dispatched ? '<span class="badge-tag badge-info">Sent</span>' : '—'}</td>
         </tr>
       `;
     }).join('');
@@ -1748,9 +2121,9 @@ async function loadAuthorizedUsers() {
 
     list.innerHTML = users.map(u => `
       <div class="roster-row">
-        <div>
+        <div class="roster-user-info">
           <strong>${u.name || u.email}</strong>
-          <span class="text-muted text-sm" style="display:block;">${u.email}</span>
+          <span class="text-muted text-sm roster-user-email" style="display:block;">${u.email}</span>
         </div>
         <div style="display:flex; align-items:center; gap:10px;">
           <span class="user-badge">${u.role}</span>

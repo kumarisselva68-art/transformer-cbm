@@ -155,7 +155,10 @@ export default {
         // Route: Get Latest Telemetry
         if (path === '/api/telemetry/latest' && request.method === 'GET') {
           const deviceId = url.searchParams.get('device_id') || 'TRANSFORMER_01';
-          const latest = await DB.getLatestTelemetry(env.DB, deviceId);
+          const [latest, latestCommand] = await Promise.all([
+            DB.getLatestTelemetry(env.DB, deviceId),
+            DB.getLatestCommand(env.DB, deviceId)
+          ]);
           
           let isOnline = false;
           let elapsedSeconds = null;
@@ -163,7 +166,7 @@ export default {
             const rawTime = String(latest.created_at).trim();
             const createdMs = new Date(rawTime.endsWith('Z') ? rawTime : rawTime + 'Z').getTime();
             elapsedSeconds = Math.max(0, Math.floor((Date.now() - createdMs) / 1000));
-            // ESP32 reports every 2 seconds. If no report within 15 seconds, mark offline.
+            // ESP32 reports every 3 seconds. If no report within 15 seconds, mark offline.
             isOnline = elapsedSeconds <= 15;
           }
 
@@ -171,7 +174,8 @@ export default {
             status: 'ok', 
             data: latest || null,
             is_online: isOnline,
-            seconds_since_heartbeat: elapsedSeconds
+            seconds_since_heartbeat: elapsedSeconds,
+            latest_command: latestCommand || null
           });
         }
 
@@ -198,7 +202,7 @@ export default {
           }
 
           const commandType = (targetState === 'ON') ? 'POWER_ON' : 'POWER_OFF';
-          await DB.queueCommand(env.DB, deviceId, commandType, { requested_by: user.email }, user.email);
+          const queued = await DB.queueCommand(env.DB, deviceId, commandType, { requested_by: user.email }, user.email);
 
           // Audit record
           ctx.waitUntil(DB.recordAlert(
@@ -231,6 +235,7 @@ export default {
 
           return jsonResponse({
             status: 'queued',
+            command_id: queued?.id || null,
             command: commandType,
             device_id: deviceId,
             issued_by: user.email,
@@ -249,7 +254,7 @@ export default {
           const speed = Math.max(0, Math.min(100, parseInt(body.speed ?? 50, 10)));
           const deviceId = body.device_id || 'TRANSFORMER_01';
 
-          await DB.queueCommand(env.DB, deviceId, 'SET_FAN', { mode, speed }, user.email);
+          const queued = await DB.queueCommand(env.DB, deviceId, 'SET_FAN', { mode, speed }, user.email);
 
           ctx.waitUntil(DB.recordAlert(
             env.DB,
@@ -260,6 +265,7 @@ export default {
 
           return jsonResponse({
             status: 'queued',
+            command_id: queued?.id || null,
             command: 'SET_FAN',
             mode,
             speed,
@@ -277,7 +283,7 @@ export default {
           const body = await request.json().catch(() => ({}));
           const deviceId = body.device_id || 'TRANSFORMER_01';
 
-          await DB.queueCommand(env.DB, deviceId, 'POWER_OFF', { emergency: true }, user.email);
+          const queued = await DB.queueCommand(env.DB, deviceId, 'POWER_OFF', { emergency: true }, user.email);
 
           ctx.waitUntil(DB.recordAlert(
             env.DB,
@@ -307,6 +313,7 @@ export default {
 
           return jsonResponse({
             status: 'emergency_cutoff_queued',
+            command_id: queued?.id || null,
             command: 'POWER_OFF',
             device_id: deviceId,
             issued_by: user.email,
@@ -323,7 +330,7 @@ export default {
           const body = await request.json().catch(() => ({}));
           const deviceId = body.device_id || 'TRANSFORMER_01';
 
-          await DB.queueCommand(env.DB, deviceId, 'RESET_FAULT', {}, user.email);
+          const queued = await DB.queueCommand(env.DB, deviceId, 'RESET_FAULT', {}, user.email);
 
           ctx.waitUntil(DB.recordAlert(
             env.DB,
@@ -334,6 +341,7 @@ export default {
 
           return jsonResponse({
             status: 'queued',
+            command_id: queued?.id || null,
             command: 'RESET_FAULT',
             device_id: deviceId,
             issued_by: user.email

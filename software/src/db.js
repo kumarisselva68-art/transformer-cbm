@@ -100,10 +100,28 @@ export const DB = {
       WHERE device_id = ? AND status = 'PENDING'
     `).bind(deviceId).run();
 
-    return await db.prepare(`
+    const res = await db.prepare(`
       INSERT INTO commands (device_id, command_type, payload, status, issued_by)
       VALUES (?, ?, ?, 'PENDING', ?)
     `).bind(deviceId, commandType, JSON.stringify(payload), issuedBy).run();
+
+    return {
+      id: res?.meta?.last_row_id ?? null,
+      result: res
+    };
+  },
+
+  /**
+   * Get most recent command status for a device
+   */
+  async getLatestCommand(db, deviceId = 'TRANSFORMER_01') {
+    return await db.prepare(`
+      SELECT id, device_id, command_type, payload, status, issued_by, issued_at, executed_at
+      FROM commands
+      WHERE device_id = ?
+      ORDER BY id DESC
+      LIMIT 1
+    `).bind(deviceId).first();
   },
 
   /**

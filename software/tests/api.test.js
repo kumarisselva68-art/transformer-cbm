@@ -62,7 +62,7 @@ class MockD1Database {
             issued_at: new Date().toISOString()
           };
           db.commands.push(cmd);
-          return { success: true };
+          return { success: true, meta: { last_row_id: cmd.id } };
         }
         if (cleanSql.startsWith('UPDATE COMMANDS')) {
           // Cancel previous pending commands or mark executed
@@ -121,6 +121,10 @@ class MockD1Database {
         }
         if (cleanSql.includes('FROM COMMANDS') && cleanSql.includes("STATUS = 'PENDING'")) {
           return db.commands.find(c => c.device_id === boundArgs[0] && c.status === 'PENDING') || null;
+        }
+        if (cleanSql.includes('FROM COMMANDS')) {
+          const matches = db.commands.filter(c => c.device_id === boundArgs[0]);
+          return matches[matches.length - 1] || null;
         }
         if (cleanSql.includes('FROM AUTHORIZED_USERS')) {
           return db.users.find(u => u.email.toLowerCase() === boundArgs[0].toLowerCase()) || null;
