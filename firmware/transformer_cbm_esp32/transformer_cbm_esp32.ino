@@ -160,6 +160,16 @@ TelemetryData telemetry = {
 bool fanAutoMode = true;
 int  fanDutyPercent = 0;
 
+// INA219 Initialization State (Supports hot-reconnect calibration)
+bool ina12vReady = false;
+bool ina5vReady  = false;
+bool ina3v3Ready = false;
+
+// Fault Confirmation Debounce Counters (Prevents 1-sample sensor glitch trips)
+uint8_t coreTripCount = 0;
+uint8_t predTripCount = 0;
+uint8_t ocTripCount   = 0;
+
 // Debounced Input Registers
 struct DebouncedInput {
   uint8_t pin;
@@ -183,9 +193,11 @@ bool remotePowerAllowed = true;
 unsigned long lastSampleTick    = 0;
 unsigned long lastCloudTick     = 0;
 unsigned long lastLcdTick       = 0;
+unsigned long lcdHoldUntil      = 0;
 unsigned long lastBlinkTick     = 0;
 unsigned long lastWifiRetryTick = 0;
 uint8_t lcdScreenIndex          = 0;
+bool manualScreenOverride       = false;
 
 // Forward Declarations
 void printLcdRow(uint8_t row, const char* text);
@@ -356,7 +368,8 @@ void handleControlApi() {
   if (strcmp(action, "power") == 0) {
     int val = doc["value"] | 0;
     remotePowerAllowed = (val == 1);
-    setMainPower(remotePowerAllowed);
+    setMainPower(swRocker.stable == LOW);
+    updateLcdScreen();
     Serial.printf("[LOCAL-API] Power command: %s\n", remotePowerAllowed ? "ON" : "OFF");
     server.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"Main power state updated\"}");
   } else if (strcmp(action, "fan") == 0) {
@@ -371,14 +384,19 @@ void handleControlApi() {
       fanAutoMode = true;
       Serial.println(F("[LOCAL-API] Fan restored to AUTO-PID mode"));
     }
+    updateLcdScreen();
     server.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"Fan modulation updated\"}");
   } else if (strcmp(action, "reset_fault") == 0) {
     if (telemetry.t_core < CORE_TRIP_LIMIT_C && telemetry.t_predicted < PRED_TRIP_LIMIT_C) {
       telemetry.thermal_trip = false;
       telemetry.overcurrent_trip = false;
       telemetry.fault_code = 0;
+      coreTripCount = 0;
+      predTripCount = 0;
+      ocTripCount   = 0;
       remotePowerAllowed = true;
       setMainPower(swRocker.stable == LOW);
+      updateLcdScreen();
       Serial.println(F("[LOCAL-API] Fault trips cleared"));
       server.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"Fault cleared successfully\"}");
     } else {
@@ -503,7 +521,9 @@ void toggleApMode() {
     printLcdRow(0, "AP MODE ACTIVE  ");
     printLcdRow(1, "192.168.4.1     ");
   }
-  lastLcdTick = millis() + 1500; // Hold notification for 1.5s
+  unsigned long now = millis();
+  lcdHoldUntil = now + 2000; // Safely hold AP notification for 2.0s (no unsigned underflow)
+  lastLcdTick  = now;
 }
 
 // =============================================================================
@@ -562,25 +582,25 @@ void setup() {
   // Initialize Hardware I2C Bus & Triple INA219 Monitors
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000); // 100 kHz standard clock
   
-  if (probeI2C(0x40)) {
-    ina12v.begin(&Wire);
+  if (probeI2C(0x40) && ina12v.begin(&Wire)) {
     ina12v.setCalibration_32V_2A();
+    ina12vReady = true;
     Serial.println(F("[INA219] 12V Monitor (0x40) calibrated [OK]"));
   } else {
     Serial.println(F("[INA219] WARN: 12V Monitor (0x40) not responding on I2C"));
   }
 
-  if (probeI2C(0x41)) {
-    ina5v.begin(&Wire);
+  if (probeI2C(0x41) && ina5v.begin(&Wire)) {
     ina5v.setCalibration_32V_2A();
+    ina5vReady = true;
     Serial.println(F("[INA219] 5V Monitor (0x41) calibrated [OK]"));
   } else {
     Serial.println(F("[INA219] WARN: 5V Monitor (0x41) not responding on I2C"));
   }
 
-  if (probeI2C(0x44)) {
-    ina3v3.begin(&Wire);
+  if (probeI2C(0x44) && ina3v3.begin(&Wire)) {
     ina3v3.setCalibration_32V_2A();
+    ina3v3Ready = true;
     Serial.println(F("[INA219] 3.3V Monitor (0x44) calibrated [OK]"));
   } else {
     Serial.println(F("[INA219] WARN: 3.3V Monitor (0x44) not responding on I2C"));
@@ -611,14 +631,29 @@ void setup() {
 
   // Start Embedded Local Console Server
   setupLocalWebServer();
-  delay(1200);
+  delay(800);
+
+  // Sync initial physical switch states and task timers cleanly after boot
+  btnSetup.lastRaw = digitalRead(PIN_BTN_SETUP);
+  btnSetup.stable  = btnSetup.lastRaw;
+  swRocker.lastRaw = digitalRead(PIN_SW_ROCKER);
+  swRocker.stable  = swRocker.lastRaw;
+
+  setMainPower(swRocker.stable == LOW);
+  updateLcdScreen();
+
+  unsigned long bootNow = millis();
+  lastSampleTick = bootNow;
+  lastLcdTick    = bootNow;
+  lastCloudTick  = bootNow;
 }
 
 // =============================================================================
 // 9. MATHEMATICAL PROCESSING: EMA, HORIZON, ARRHENIUS, HEALTH INDEX
 // =============================================================================
 void processThermalAnalytics(float rawCore, float rawInlet, float dtSeconds) {
-  // Check if sensors are physically attached and responding with valid telemetry
+  dtSeconds = constrain(dtSeconds, 0.5f, 10.0f);
+
   // DS18B20 returns -127.0C on disconnection, and 85.0C on uninitialized power-on scratchpad
   bool coreValid  = (rawCore > -40.0f && rawCore < 125.0f && rawCore != 85.0f && rawCore != -127.0f);
   bool inletValid = (rawInlet > -40.0f && rawInlet < 125.0f && rawInlet != 85.0f && rawInlet != -127.0f);
@@ -626,43 +661,47 @@ void processThermalAnalytics(float rawCore, float rawInlet, float dtSeconds) {
   if (coreValid) {
     telemetry.t_core = rawCore;
   } else {
-    telemetry.t_core = 0.0f; // Explicitly 0.0 when nothing is connected
+    telemetry.t_core = 0.0f;
   }
 
   if (inletValid) {
     telemetry.t_inlet = rawInlet;
   } else {
-    telemetry.t_inlet = 0.0f; // Explicitly 0.0 when nothing is connected
+    telemetry.t_inlet = 0.0f;
   }
 
   if (!coreValid) {
-    // Probes Disconnected / Idle Bench State: clear extrapolations to 0
     telemetry.t_filtered   = 0.0f;
     telemetry.rate_of_rise = 0.0f;
     telemetry.t_predicted  = 0.0f;
     telemetry.t_hotspot    = 0.0f;
     telemetry.aging_factor = 0.0f;
-    telemetry.health_index = 100.0f; // Nominal / unburdened
+    telemetry.health_index = 100.0f;
+    coreTripCount = 0;
+    predTripCount = 0;
     if (fanAutoMode) setFanSpeed(0);
     return;
   }
 
   // 2. Exponential Moving Average (EMA) Filtering
-  float prevFiltered = (telemetry.t_filtered > 0.0f) ? telemetry.t_filtered : telemetry.t_core;
+  bool firstSample = (telemetry.t_filtered <= 0.0f);
+  float prevFiltered = firstSample ? telemetry.t_core : telemetry.t_filtered;
   telemetry.t_filtered = (EMA_ALPHA * telemetry.t_core) + ((1.0f - EMA_ALPHA) * prevFiltered);
 
   // 3. Rate of Rise (dT/dt) & 30s Linear Trend Extrapolation
-  if (dtSeconds > 0.001f) {
+  if (firstSample) {
+    telemetry.rate_of_rise = 0.0f;
+    telemetry.t_predicted  = telemetry.t_core;
+  } else {
     telemetry.rate_of_rise = (telemetry.t_filtered - prevFiltered) / dtSeconds;
+    telemetry.t_predicted  = telemetry.t_filtered + (HORIZON_SECONDS * max(0.0f, telemetry.rate_of_rise));
   }
-  telemetry.t_predicted = telemetry.t_filtered + (HORIZON_SECONDS * max(0.0f, telemetry.rate_of_rise));
 
   // 4. Virtual Winding Hot-Spot Estimation (IEEE Std C57.91)
   float deltaT = max(0.0f, telemetry.t_core - telemetry.t_inlet);
   telemetry.t_hotspot = telemetry.t_core + (0.08f * deltaT) + 2.5f;
 
-  // 5. Arrhenius Aging Acceleration Factor (FAA)
-  // Standard Reference: 110°C (383.15 K)
+  // 5. Arrhenius Aging Acceleration Factor (FAA) relative to 110 C (383.15 K)
   float kelvinHST = telemetry.t_hotspot + 273.15f;
   telemetry.aging_factor = exp((15000.0f / 383.15f) - (15000.0f / kelvinHST));
 
@@ -685,11 +724,27 @@ void processThermalAnalytics(float rawCore, float rawInlet, float dtSeconds) {
     }
   }
 
-  // 8. Autonomous Supervisory Trip Logic
-  if (telemetry.t_core >= CORE_TRIP_LIMIT_C) {
+  // 8. Autonomous Supervisory Trip Logic with 3-Sample Anti-Glitch Confirmation
+  if (telemetry.t_core >= (CORE_TRIP_LIMIT_C + 2.0f)) {
+    // Severe overtemperature (> 67 C): immediate trip
+    coreTripCount = 3;
+  } else if (telemetry.t_core >= CORE_TRIP_LIMIT_C) {
+    if (coreTripCount < 3) coreTripCount++;
+  } else {
+    coreTripCount = 0;
+  }
+
+  // Predictive trip only evaluates when transformer is warmed above 40 C to ignore cold-probe touch spikes
+  if (telemetry.t_core >= 40.0f && telemetry.t_predicted >= PRED_TRIP_LIMIT_C) {
+    if (predTripCount < 3) predTripCount++;
+  } else {
+    predTripCount = 0;
+  }
+
+  if (coreTripCount >= 3) {
     telemetry.thermal_trip = true;
     telemetry.fault_code = 1; // Core overtemperature trip
-  } else if (telemetry.t_predicted >= PRED_TRIP_LIMIT_C) {
+  } else if (predTripCount >= 3) {
     telemetry.thermal_trip = true;
     telemetry.fault_code = 2; // Predictive horizon trip
   }
@@ -698,50 +753,64 @@ void processThermalAnalytics(float rawCore, float rawInlet, float dtSeconds) {
 // =============================================================================
 // 10. ELECTRICAL TELEMETRY SAMPLING (3x INA219)
 // =============================================================================
+bool readInaRail(uint8_t addr, Adafruit_INA219 &dev, bool &readyFlag, const char* label,
+                 float vClampThreshold, float &outV, float &outI, float &outP) {
+  if (!probeI2C(addr)) {
+    readyFlag = false;
+    outV = 0.0f;
+    outI = 0.0f;
+    outP = 0.0f;
+    return false;
+  }
+
+  if (!readyFlag) {
+    if (dev.begin(&Wire)) {
+      dev.setCalibration_32V_2A();
+      readyFlag = true;
+      Serial.printf("[INA219] %s (0x%02X) calibrated [OK]\n", label, addr);
+    } else {
+      outV = 0.0f;
+      outI = 0.0f;
+      outP = 0.0f;
+      return false;
+    }
+  }
+
+  float rawBus   = dev.getBusVoltage_V();
+  float rawShunt = dev.getShuntVoltage_mV();
+  float rawCurr  = dev.getCurrent_mA() / 1000.0f;
+
+  // Reject impossible I2C bus noise / glitch samples
+  if (isnan(rawBus) || isnan(rawCurr) || rawBus < -1.0f || rawBus > 33.0f || rawCurr > 15.0f || rawCurr < -5.0f) {
+    Serial.printf("[INA219] WARN: %s glitch sample ignored (V=%.2f, I=%.2f)\n", label, rawBus, rawCurr);
+    return false;
+  }
+
+  float vTotal = max(0.0f, rawBus + (rawShunt / 1000.0f));
+  float iClean = max(0.0f, rawCurr);
+  if (iClean < 0.01f) iClean = 0.0f; // Sensor noise floor suppression
+  if (vTotal < vClampThreshold && iClean == 0.0f) vTotal = 0.0f; // Floating terminal clamp
+
+  outV = vTotal;
+  outI = iClean;
+  outP = vTotal * iClean;
+  return true;
+}
+
 void sampleElectricalTelemetry() {
-  // Rail 1: 12V Main Load
-  if (probeI2C(0x40)) {
-    telemetry.v_12v = ina12v.getBusVoltage_V() + (ina12v.getShuntVoltage_mV() / 1000.0f);
-    telemetry.i_12v = max(0.0f, ina12v.getCurrent_mA() / 1000.0f);
-    if (telemetry.i_12v < 0.01f) telemetry.i_12v = 0.0f; // Sensor noise floor suppression
-    if (telemetry.v_12v < 0.5f && telemetry.i_12v == 0.0f) telemetry.v_12v = 0.0f; // Floating terminal clamp
-    telemetry.p_12v = (telemetry.v_12v * telemetry.i_12v);
-  } else {
-    telemetry.v_12v = 0.0f;
-    telemetry.i_12v = 0.0f;
-    telemetry.p_12v = 0.0f;
-  }
+  readInaRail(0x40, ina12v, ina12vReady, "12V Monitor", 0.5f, telemetry.v_12v, telemetry.i_12v, telemetry.p_12v);
+  readInaRail(0x41, ina5v,  ina5vReady,  "5V Monitor",  0.5f, telemetry.v_5v,  telemetry.i_5v,  telemetry.p_5v);
+  readInaRail(0x44, ina3v3, ina3v3Ready, "3.3V Monitor", 0.8f, telemetry.v_3v3, telemetry.i_3v3, telemetry.p_3v3);
 
-  // Rail 2: 5V Standby
-  if (probeI2C(0x41)) {
-    telemetry.v_5v = ina5v.getBusVoltage_V() + (ina5v.getShuntVoltage_mV() / 1000.0f);
-    telemetry.i_5v = max(0.0f, ina5v.getCurrent_mA() / 1000.0f);
-    if (telemetry.i_5v < 0.01f) telemetry.i_5v = 0.0f; // Sensor noise floor suppression
-    if (telemetry.v_5v < 0.5f && telemetry.i_5v == 0.0f) telemetry.v_5v = 0.0f; // Floating terminal clamp
-    telemetry.p_5v = (telemetry.v_5v * telemetry.i_5v);
-  } else {
-    telemetry.v_5v = 0.0f;
-    telemetry.i_5v = 0.0f;
-    telemetry.p_5v = 0.0f;
-  }
-
-  // Rail 3: 3.3V Logic
-  if (probeI2C(0x44)) {
-    telemetry.v_3v3 = ina3v3.getBusVoltage_V() + (ina3v3.getShuntVoltage_mV() / 1000.0f);
-    telemetry.i_3v3 = max(0.0f, ina3v3.getCurrent_mA() / 1000.0f);
-    if (telemetry.i_3v3 < 0.01f) telemetry.i_3v3 = 0.0f; // Sensor noise floor suppression
-    if (telemetry.v_3v3 < 0.8f && telemetry.i_3v3 == 0.0f) telemetry.v_3v3 = 0.0f; // Floating terminal clamp (0.53V ghost clamp)
-    telemetry.p_3v3 = (telemetry.v_3v3 * telemetry.i_3v3);
-  } else {
-    telemetry.v_3v3 = 0.0f;
-    telemetry.i_3v3 = 0.0f;
-    telemetry.p_3v3 = 0.0f;
-  }
-
-  // Overcurrent Protection Evaluation
+  // Overcurrent Protection Evaluation (2-sample confirmation prevents 1-sample I2C glitch trips)
   if (telemetry.i_12v > OVERCURRENT_12V_A || telemetry.i_5v > OVERCURRENT_5V_A) {
-    telemetry.overcurrent_trip = true;
-    telemetry.fault_code = 3; // Overcurrent trip
+    if (ocTripCount < 2) ocTripCount++;
+    if (ocTripCount >= 2) {
+      telemetry.overcurrent_trip = true;
+      telemetry.fault_code = 3; // Overcurrent trip
+    }
+  } else {
+    ocTripCount = 0;
   }
 }
 
@@ -760,13 +829,13 @@ void syncWithCloudflareEdge() {
 
   WiFiClientSecure client;
   client.setInsecure(); // Cloudflare Edge HTTPS validation
-  client.setTimeout(8);
+  client.setTimeout(4);
 
   HTTPClient http;
   http.begin(client, CLOUD_API_URL);
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Key", DEVICE_KEY);
-  http.setTimeout(8000);
+  http.setTimeout(3500);
 
   // Format Cloud JSON Payload
 #if ARDUINOJSON_VERSION_MAJOR >= 7
@@ -813,19 +882,25 @@ void syncWithCloudflareEdge() {
       if (strcmp(pendingCommand, "POWER_ON") == 0) {
         Serial.println(F("[COMMAND] Remote POWER_ON received from cloud"));
         remotePowerAllowed = true;
-        setMainPower(true);
+        setMainPower(swRocker.stable == LOW);
+        updateLcdScreen();
       } else if (strcmp(pendingCommand, "POWER_OFF") == 0) {
         Serial.println(F("[COMMAND] Remote POWER_OFF received from cloud"));
         remotePowerAllowed = false;
         setMainPower(false);
+        updateLcdScreen();
       } else if (strcmp(pendingCommand, "RESET_FAULT") == 0) {
         Serial.println(F("[COMMAND] Remote RESET_FAULT received from cloud"));
         if (telemetry.t_core < CORE_TRIP_LIMIT_C && telemetry.t_predicted < PRED_TRIP_LIMIT_C) {
           telemetry.thermal_trip = false;
           telemetry.overcurrent_trip = false;
           telemetry.fault_code = 0;
+          coreTripCount = 0;
+          predTripCount = 0;
+          ocTripCount   = 0;
           remotePowerAllowed = true;
-          setMainPower(true);
+          setMainPower(swRocker.stable == LOW);
+          updateLcdScreen();
         }
       } else if (strcmp(pendingCommand, "SET_FAN") == 0) {
         JsonObject payload = respDoc["command_payload"];
@@ -840,6 +915,7 @@ void syncWithCloudflareEdge() {
           fanAutoMode = true;
           Serial.println(F("[COMMAND] Remote fan restored to AUTO mode"));
         }
+        updateLcdScreen();
       }
     }
   } else {
@@ -856,12 +932,13 @@ void updateLcdScreen() {
   char line1[17];
   char line2[17];
 
-  if (telemetry.fault_code > 0) {
-    // Priority Trip Screen
+  if (telemetry.fault_code > 0 && (!manualScreenOverride || lcdScreenIndex == 5)) {
+    // Priority Trip Screen (can still inspect pages 0-4 via push button)
     printLcdRow(0, "! SAFETY TRIP ! ");
     if (telemetry.fault_code == 1)      printLcdRow(1, "CORE OVERTEMP!  ");
     else if (telemetry.fault_code == 2) printLcdRow(1, "PRED RISE TRIP! ");
     else if (telemetry.fault_code == 3) printLcdRow(1, "OVERCURRENT CUT!");
+    else                                printLcdRow(1, "FAULT LATCHED!  ");
     return;
   }
 
@@ -899,6 +976,11 @@ void updateLcdScreen() {
       snprintf(line1, sizeof(line1), "AP:%s", apModeActive ? "ACTIVE [ON]" : "STANDBY [OFF]");
       snprintf(line2, sizeof(line2), "%s", apModeActive ? "192.168.4.1" : "HOLD BTN FOR AP");
       break;
+
+    default:
+      snprintf(line1, sizeof(line1), "SYSTEM READY    ");
+      snprintf(line2, sizeof(line2), "                ");
+      break;
   }
 
   printLcdRow(0, line1);
@@ -906,8 +988,14 @@ void updateLcdScreen() {
 }
 
 void advanceLcdScreen() {
-  lcdScreenIndex = (lcdScreenIndex + 1) % 5;
-  lastLcdTick = millis();
+  uint8_t totalScreens = (telemetry.fault_code > 0) ? 6 : 5;
+  lcdScreenIndex = (lcdScreenIndex + 1) % totalScreens;
+  manualScreenOverride = true;
+
+  unsigned long now = millis();
+  lcdHoldUntil = now + 6000; // Hold manually selected screen for 6 seconds
+  lastLcdTick  = now;
+
   updateLcdScreen();
   Serial.printf("[HMI] Button tap: Switched to LCD screen %d\n", lcdScreenIndex);
 }
@@ -924,36 +1012,50 @@ void loop() {
     dnsServer.processNextRequest();
   }
 
-  // --- Task A: Read Front-Panel HMI Controls (Tap vs Long-Hold) ---
-  bool btnRaw = digitalRead(PIN_BTN_SETUP);
-
-  if (btnRaw == LOW) {
-    if (!btnIsPressed) {
+  // --- Task A: Debounced Front-Panel HMI Controls (Tap vs 2s Long-Hold) ---
+  if (updateDebouncedInput(btnSetup)) {
+    if (btnSetup.stable == LOW) {
+      // Clean debounced press start
       btnIsPressed = true;
       btnPressStart = now;
       longPressHandled = false;
-    } else if (!longPressHandled && (now - btnPressStart >= 2000)) {
-      // Immediate trigger upon reaching 2.0s hold threshold
-      longPressHandled = true;
-      toggleApMode();
-    }
-  } else {
-    // Button is released (HIGH)
-    if (btnIsPressed) {
-      unsigned long pressDuration = now - btnPressStart;
-      btnIsPressed = false;
-      if (!longPressHandled && pressDuration >= DEBOUNCE_MS) {
-        // Short tap (< 2.0s): Advance LCD screen immediately
+    } else {
+      // Clean debounced release: if not a 2s long-press, advance LCD screen immediately
+      if (btnIsPressed && !longPressHandled) {
         advanceLcdScreen();
       }
+      btnIsPressed = false;
       longPressHandled = false;
     }
   }
 
-  // Master Rocker Interlock Switch
+  // Check 2.0s hold while button remains pressed LOW
+  if (btnIsPressed && btnSetup.stable == LOW && !longPressHandled && (now - btnPressStart >= 2000)) {
+    longPressHandled = true;
+    toggleApMode();
+  }
+
+  // Master Rocker Interlock Switch (OFF -> ON clears safe latched trips per manual)
   if (updateDebouncedInput(swRocker)) {
-    Serial.printf("[HMI] Rocker switch state changed to %s\n", (swRocker.stable == LOW) ? "CLOSED [ON]" : "OPEN [OFF]");
-    setMainPower(swRocker.stable == LOW);
+    bool rockerOn = (swRocker.stable == LOW);
+    Serial.printf("[HMI] Rocker switch state changed to %s\n", rockerOn ? "CLOSED [ON]" : "OPEN [OFF]");
+
+    if (rockerOn && (telemetry.fault_code > 0 || telemetry.thermal_trip || telemetry.overcurrent_trip)) {
+      if (telemetry.t_core < (CORE_TRIP_LIMIT_C - 5.0f) && telemetry.i_12v <= OVERCURRENT_12V_A) {
+        telemetry.thermal_trip = false;
+        telemetry.overcurrent_trip = false;
+        telemetry.fault_code = 0;
+        coreTripCount = 0;
+        predTripCount = 0;
+        ocTripCount   = 0;
+        remotePowerAllowed = true;
+        manualScreenOverride = false;
+        Serial.println(F("[HMI] Latched fault cleared via rocker switch OFF->ON cycle"));
+      }
+    }
+
+    setMainPower(rockerOn);
+    updateLcdScreen();
   }
 
   // --- Task B: Enhanced LED Diagnostic Signaling ---
@@ -995,8 +1097,16 @@ void loop() {
     float dtSeconds = (now - lastSampleTick) / 1000.0f;
     lastSampleTick = now;
 
-    // Read DS18B20 Temperature Probes
+    // Read DS18B20 Temperature Probes (retry bus discovery every 5s if 0 found at boot)
+    static uint8_t oneWireRetryCounter = 0;
     int devCount = tempSensors.getDeviceCount();
+    if (devCount == 0 && (++oneWireRetryCounter >= 5)) {
+      oneWireRetryCounter = 0;
+      tempSensors.begin();
+      tempSensors.setWaitForConversion(false);
+      devCount = tempSensors.getDeviceCount();
+    }
+
     float coreTemp  = -127.0f;
     float inletTemp = -127.0f;
 
@@ -1024,9 +1134,15 @@ void loop() {
   }
 
   // --- Task E: 2.5s Alphanumeric 1602 LCD Automatic Carousel ---
-  if (now - lastLcdTick >= 2500) {
+  if ((long)(now - lcdHoldUntil) >= 0 && (now - lastLcdTick >= 2500)) {
     lastLcdTick = now;
-    lcdScreenIndex = (lcdScreenIndex + 1) % 5;
+    if (telemetry.fault_code > 0) {
+      manualScreenOverride = false;
+      lcdScreenIndex = 5;
+    } else {
+      manualScreenOverride = false;
+      lcdScreenIndex = (lcdScreenIndex + 1) % 5;
+    }
     updateLcdScreen();
   }
 
