@@ -97,8 +97,6 @@ const chkNotifyPowerOff = document.getElementById('chkNotifyPowerOff');
 const btnSaveNotifications = document.getElementById('btnSaveNotifications');
 const inputRecipientEmail = document.getElementById('inputRecipientEmail');
 const btnUseMyEmail = document.getElementById('btnUseMyEmail');
-const inputBrevoApiKey = document.getElementById('inputBrevoApiKey');
-const inputBrevoSenderEmail = document.getElementById('inputBrevoSenderEmail');
 const btnSendTestEmail = document.getElementById('btnSendTestEmail');
 const lblActiveRecipient = document.getElementById('lblActiveRecipient');
 
@@ -1803,12 +1801,6 @@ function setupSettingsListeners() {
       if (inputRecipientEmail && inputRecipientEmail.value.trim()) {
         payload.alert_recipient_email = inputRecipientEmail.value.trim().toLowerCase();
       }
-      if (inputBrevoApiKey && inputBrevoApiKey.value.trim()) {
-        payload.brevo_api_key = inputBrevoApiKey.value.trim();
-      }
-      if (inputBrevoSenderEmail && inputBrevoSenderEmail.value.trim()) {
-        payload.brevo_sender_email = inputBrevoSenderEmail.value.trim().toLowerCase();
-      }
 
       try {
         const res = await apiFetch('/api/settings', {
@@ -1820,10 +1812,6 @@ function setupSettingsListeners() {
           updateWatchdogPill(watchdog);
           if (inputRecipientEmail && lblActiveRecipient) {
             lblActiveRecipient.textContent = inputRecipientEmail.value.trim();
-          }
-          if (inputBrevoApiKey && inputBrevoApiKey.value.trim()) {
-            inputBrevoApiKey.value = '';
-            inputBrevoApiKey.placeholder = '•••••••••••••••• (API Key Configured)';
           }
           showToast('Notification dispatch preferences successfully updated.', 'success');
           loadAlerts();
@@ -2036,12 +2024,6 @@ async function loadSystemSettings() {
         inputRecipientEmail.value = currentUser.email;
         if (lblActiveRecipient) lblActiveRecipient.textContent = currentUser.email;
       }
-    }
-    if (inputBrevoSenderEmail && s.brevo_sender_email) {
-      inputBrevoSenderEmail.value = s.brevo_sender_email;
-    }
-    if (inputBrevoApiKey && s.brevo_key_configured) {
-      inputBrevoApiKey.placeholder = '•••••••••••••••• (API Key Configured)';
     }
   } catch (err) {
     console.error('[LOAD_SETTINGS_ERROR]', err);

@@ -84,6 +84,7 @@ html[data-theme="light"] {
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 /* ==================== RESET & TYPOGRAPHY ==================== */
@@ -99,7 +100,7 @@ body {
   color: var(--text-main);
   line-height: 1.5;
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: color var(--transition-normal);
 }
 
@@ -690,7 +691,7 @@ html[data-theme="light"] .landing-nav-header {
 .app-header {
   position: sticky;
   top: 0;
-  z-index: 1000;
+  z-index: 2000;
   background-color: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   height: 60px; /* Standard comfortable height */
@@ -1296,6 +1297,8 @@ html[data-theme="light"] .icon-moon { display: block; }
   padding: 22px 24px;
   box-shadow: var(--shadow-sm);
   margin-bottom: 24px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .surface-header {
@@ -1322,6 +1325,8 @@ html[data-theme="light"] .icon-moon { display: block; }
   position: relative;
   height: 300px;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .streaming-indicator {
@@ -2359,7 +2364,8 @@ input:checked + .slider-switch:before {
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: 1000;
+  width: 100%;
+  z-index: 2000;
   background-color: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
   display: flex;
@@ -2370,6 +2376,7 @@ input:checked + .slider-switch:before {
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.08);
+  transform: translateZ(0);
 }
 
 @media (min-width: 960px) {
@@ -2669,6 +2676,15 @@ html[data-theme="light"] [data-tooltip]::after {
 [data-tooltip]:hover::after {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+@media (hover: none), (max-width: 768px) {
+  [data-tooltip] {
+    cursor: default;
+  }
+  [data-tooltip]::after {
+    display: none !important;
+  }
 }
 
 /* Compact CSV Export Button */
