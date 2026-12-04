@@ -1500,8 +1500,18 @@ function checkHardwareSyncStatus(latestCommand, isOnline, telemetryData) {
     Number(latestCommand.id) === Number(activeHardwareSync.commandId) &&
     latestCommand.status === 'EXECUTED'
   ) {
-    completeHardwareSync('confirmed', 'Command received & executed by ESP32');
-    return;
+    if (activeHardwareSync.expectedPson === null) {
+      completeHardwareSync('confirmed', 'Command received & executed by ESP32');
+      return;
+    }
+    if (telemetryData && Boolean(telemetryData.pson_active) === Boolean(activeHardwareSync.expectedPson)) {
+      completeHardwareSync('confirmed', 'Command received & executed by ESP32');
+      return;
+    }
+    const currentEls = getHwSyncEls();
+    if (currentEls.subtitle) {
+      currentEls.subtitle.textContent = 'Command delivered — confirming ESP32 rail state...';
+    }
   }
 
   // Fallback confirmation via telemetry state convergence after minimum 1.2s visual feedback
@@ -1526,7 +1536,9 @@ function setupControlListeners() {
     chkMasterPowerToggle.addEventListener('click', async (e) => {
       e.preventDefault(); // Pause until user confirms in dialog
       if (activeHardwareSync && activeHardwareSync.isPowerSync) return;
-      const willBeEnergized = !chkMasterPowerToggle.checked;
+      // Browser toggles checkbox.checked before firing 'click' (preventDefault reverts it later),
+      // so chkMasterPowerToggle.checked here already represents the requested target state.
+      const willBeEnergized = chkMasterPowerToggle.checked;
 
       if (!willBeEnergized) {
         // User is attempting to DE-ENERGIZE (Turn OFF)
