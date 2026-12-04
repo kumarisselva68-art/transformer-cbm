@@ -17,6 +17,7 @@ let lastKnownHardwareOnline = false;
 let lastGoogleNavMobile = null;
 let googleAuthResizeTimer = null;
 let activeHardwareSync = null;
+let pendingPowerLock = null;
 
 // DOM Elements
 const landingView = document.getElementById('landingView');
@@ -853,24 +854,41 @@ function renderLiveTelemetry(d) {
   }
 
   // 5. Update Master Power Switch & State Display
-  if (chkMasterPowerToggle && (!activeHardwareSync || !activeHardwareSync.isPowerSync)) {
-    chkMasterPowerToggle.checked = Boolean(d.pson_active);
+  const effectivePson = pendingPowerLock ? Boolean(pendingPowerLock.expectedPson) : Boolean(d.pson_active);
+  const isWaitingPostExecTelemetry = Boolean(
+    pendingPowerLock && Boolean(d.pson_active) !== Boolean(pendingPowerLock.expectedPson)
+  );
+
+  if (chkMasterPowerToggle) {
+    if (!activeHardwareSync || !activeHardwareSync.isPowerSync) {
+      chkMasterPowerToggle.checked = effectivePson;
+    } else if (pendingPowerLock) {
+      chkMasterPowerToggle.checked = Boolean(pendingPowerLock.expectedPson);
+    }
   }
 
-  if (d.pson_active) {
+  if (effectivePson) {
     mainStateChip.className = 'status-chip';
-    mainStateChip.textContent = 'MAIN OUTPUT ENERGIZED';
+    mainStateChip.textContent = isWaitingPostExecTelemetry ? 'ENERGIZING RAILS...' : 'MAIN OUTPUT ENERGIZED';
     ctrlPowerStatusTag.className = 'power-status-tag';
-    ctrlPowerStatusTag.textContent = 'ACTIVE [ENERGIZED]';
+    ctrlPowerStatusTag.textContent = isWaitingPostExecTelemetry ? 'SYNCING [ENERGIZING]' : 'ACTIVE [ENERGIZED]';
     if (lblPowerStateTitle) lblPowerStateTitle.textContent = 'Main Output Energized';
-    if (lblPowerStateSub) lblPowerStateSub.textContent = 'Transformer main rails are active and delivering power to the load.';
+    if (lblPowerStateSub) {
+      lblPowerStateSub.textContent = isWaitingPostExecTelemetry
+        ? 'Command sent to ESP32 — waiting for next telemetry confirmation frame...'
+        : 'Transformer main rails are active and delivering power to the load.';
+    }
   } else {
     mainStateChip.className = 'status-chip off';
-    mainStateChip.textContent = 'MAIN RAILS ISOLATED';
+    mainStateChip.textContent = isWaitingPostExecTelemetry ? 'ISOLATING RAILS...' : 'MAIN RAILS ISOLATED';
     ctrlPowerStatusTag.className = 'power-status-tag off';
-    ctrlPowerStatusTag.textContent = 'ISOLATED [DE-ENERGIZED]';
+    ctrlPowerStatusTag.textContent = isWaitingPostExecTelemetry ? 'SYNCING [ISOLATING]' : 'ISOLATED [DE-ENERGIZED]';
     if (lblPowerStateTitle) lblPowerStateTitle.textContent = 'Main Output Isolated';
-    if (lblPowerStateSub) lblPowerStateSub.textContent = 'Transformer output rails are safely de-energized.';
+    if (lblPowerStateSub) {
+      lblPowerStateSub.textContent = isWaitingPostExecTelemetry
+        ? 'Command sent to ESP32 — waiting for next telemetry confirmation frame...'
+        : 'Transformer output rails are safely de-energized.';
+    }
   }
 
   // 6. System Health Indicator
@@ -1408,6 +1426,14 @@ function startHardwareSync({
     if (els.powerText) els.powerText.textContent = 'Syncing with ESP32 (3.0s)...';
   }
 
+  if (isPowerSync && expectedPson !== null) {
+    pendingPowerLock = {
+      expectedPson: Boolean(expectedPson),
+      commandId,
+      expiresAt: startTime + 28000
+    };
+  }
+
   activeHardwareSync = {
     id: syncId,
     commandId,
@@ -1416,6 +1442,7 @@ function startHardwareSync({
     durationMs,
     expectedPson,
     isPowerSync,
+    commandDelivered: false,
     buttonRef,
     origButtonHtml,
     completed: false,
@@ -1466,30 +1493,49 @@ function startHardwareSync({
         return;
       }
 
-      // Online hardware may be mid-cycle; wait briefly for next telemetry frame up to 7.5s
+      // Online hardware TLS round-trips can take up to 13-16s for two frames; hold state without reverting early
+      const isDelivered = Boolean(activeHardwareSync.commandDelivered);
+      const maxWaitMs = isDelivered ? 20000 : 12000;
       if (currentEls.countdown) currentEls.countdown.textContent = '...';
-      if (currentEls.elapsed) currentEls.elapsed.textContent = 'WAIT';
-      if (currentEls.subtitle) currentEls.subtitle.textContent = 'Confirming execution from ESP32...';
+      if (currentEls.elapsed) currentEls.elapsed.textContent = isDelivered ? 'EXEC' : 'WAIT';
+      if (currentEls.subtitle) {
+        currentEls.subtitle.textContent = isDelivered
+          ? 'ESP32 executed — updating live telemetry...'
+          : 'Confirming execution from ESP32...';
+      }
       if (buttonRef) {
         buttonRef.innerHTML = `<span class="sync-spinner-sm"></span><span>Confirming...</span>`;
       }
       if (isPowerSync && currentEls.powerText) {
-        currentEls.powerText.textContent = 'Confirming ESP32 response...';
+        currentEls.powerText.textContent = isDelivered
+          ? 'Executed — syncing rail readout...'
+          : 'Confirming ESP32 response...';
       }
 
-      if (elapsedMs >= 7500) {
-        completeHardwareSync('offline', 'Command dispatched — awaiting next hardware frame');
+      if (elapsedMs >= maxWaitMs) {
+        completeHardwareSync(
+          isDelivered ? 'confirmed' : 'offline',
+          isDelivered ? 'Executed on ESP32 — next telemetry syncing' : 'Command dispatched — awaiting next hardware frame'
+        );
       }
     }
   }, 100);
 }
 
 function checkHardwareSyncStatus(latestCommand, isOnline, telemetryData) {
+  if (pendingPowerLock) {
+    const matchesTarget = telemetryData && Boolean(telemetryData.pson_active) === Boolean(pendingPowerLock.expectedPson);
+    if (matchesTarget || Date.now() >= pendingPowerLock.expiresAt) {
+      pendingPowerLock = null;
+    }
+  }
+
   if (!activeHardwareSync || activeHardwareSync.completed) return;
 
   const elapsedMs = Date.now() - activeHardwareSync.startTime;
 
   if (demoSimulatorState && elapsedMs >= 1400) {
+    pendingPowerLock = null;
     completeHardwareSync('confirmed', 'Applied in simulation mode');
     return;
   }
@@ -1500,11 +1546,13 @@ function checkHardwareSyncStatus(latestCommand, isOnline, telemetryData) {
     Number(latestCommand.id) === Number(activeHardwareSync.commandId) &&
     latestCommand.status === 'EXECUTED'
   ) {
+    activeHardwareSync.commandDelivered = true;
     if (activeHardwareSync.expectedPson === null) {
       completeHardwareSync('confirmed', 'Command received & executed by ESP32');
       return;
     }
     if (telemetryData && Boolean(telemetryData.pson_active) === Boolean(activeHardwareSync.expectedPson)) {
+      pendingPowerLock = null;
       completeHardwareSync('confirmed', 'Command received & executed by ESP32');
       return;
     }
@@ -1522,6 +1570,7 @@ function checkHardwareSyncStatus(latestCommand, isOnline, telemetryData) {
     elapsedMs >= 1200 &&
     Boolean(telemetryData.pson_active) === Boolean(activeHardwareSync.expectedPson)
   ) {
+    pendingPowerLock = null;
     completeHardwareSync('confirmed', 'State verified by ESP32 telemetry');
   }
 }
